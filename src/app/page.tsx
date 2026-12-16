@@ -1,69 +1,286 @@
-import Image from "next/image";
+
+import Link from "next/link";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Brain,
+  ChartNoAxesCombined,
+  CircleDollarSign,
+  Database,
+  Gauge,
+  Layers3,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+
+const features = [
+  {
+    icon: ChartNoAxesCombined,
+    title: "Understand your AI spending",
+    description:
+      "See how much each model and workload costs, with a clear breakdown of your monthly usage.",
+  },
+  {
+    icon: Brain,
+    title: "Find smarter alternatives",
+    description:
+      "Compare models by price and quality to find more affordable options for your workloads.",
+  },
+  {
+    icon: Gauge,
+    title: "Optimize automatically",
+    description:
+      "Discover savings opportunities through caching, batch processing, and intelligent routing.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Make informed decisions",
+    description:
+      "Get transparent calculations and understand exactly where your potential savings come from.",
+  },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main className="min-h-screen overflow-hidden bg-[#09090b] text-white">
+      {/* Navigation */}
+      <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
+        <Link href="/" className="flex items-center gap-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400 text-black">
+            <Layers3 size={21} />
+          </div>
+          <span className="text-xl font-bold tracking-tight">
+            Token<span className="text-emerald-400">Tally</span>
+          </span>
+        </Link>
+
+        <div className="hidden items-center gap-8 text-sm text-zinc-400 md:flex">
+          <a href="#features" className="transition hover:text-white">
+            Features
+          </a>
+          <a href="#how-it-works" className="transition hover:text-white">
+            How it works
+          </a>
+        </div>
+
+        <Link
+          href="/analyze"
+          className="flex items-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-300"
+        >
+          Analyze costs <ArrowUpRight size={16} />
+        </Link>
+      </nav>
+
+      {/* Hero */}
+      <section className="relative mx-auto max-w-7xl px-6 pb-24 pt-24 text-center md:pt-32">
+        <div className="absolute left-1/2 top-10 -z-0 h-80 w-80 -translate-x-1/2 rounded-full bg-emerald-500/10 blur-[120px]" />
+
+        <div className="relative">
+          <div className="mx-auto mb-8 flex w-fit items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-4 py-2 text-xs font-medium text-emerald-300">
+            <Sparkles size={14} />
+            AI cost intelligence for modern teams
+          </div>
+
+          <h1 className="mx-auto max-w-4xl text-5xl font-bold leading-tight tracking-tight md:text-7xl">
+            Your AI costs are growing.
+            <span className="block text-emerald-400">
+              They don't have to.
+            </span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+
+          <p className="mx-auto mt-7 max-w-2xl text-base leading-8 text-zinc-400 md:text-lg">
+            Understand your LLM spending, discover cheaper model alternatives,
+            and uncover optimization opportunities — all in one place.
+          </p>
+
+          <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+            <Link
+              href="/analyze"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-400 px-7 py-4 font-semibold text-black transition hover:-translate-y-1 hover:bg-emerald-300 sm:w-auto"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
+              Analyze my AI costs <ArrowRight size={18} />
+            </Link>
+
             <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              href="#features"
+              className="rounded-full border border-white/10 px-7 py-4 text-sm font-medium text-zinc-300 transition hover:border-white/30 hover:text-white"
             >
-              Learning
-            </a>{" "}
-            center.
+              Explore features
+            </a>
+          </div>
+
+          <p className="mt-5 text-xs text-zinc-500">
+            No credit card required · Transparent cost calculations
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      {/* Dashboard preview */}
+      <section className="mx-auto max-w-5xl px-6 pb-28">
+        <div className="rounded-2xl border border-white/10 bg-[#111114] p-5 shadow-2xl shadow-emerald-950/20 md:p-8">
+          <div className="mb-7 flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold">Cost overview</p>
+              <p className="mt-1 text-xs text-zinc-500">
+                Example dashboard preview
+              </p>
+            </div>
+            <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-xs text-emerald-300">
+              Preview
+            </span>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-white/5 bg-[#18181b] p-5">
+              <p className="text-sm text-zinc-400">Current monthly spend</p>
+              <p className="mt-3 text-3xl font-bold">$2,450</p>
+              <p className="mt-2 text-xs text-zinc-500">Illustrative example</p>
+            </div>
+
+            <div className="rounded-xl border border-white/5 bg-[#18181b] p-5">
+              <p className="text-sm text-zinc-400">Optimized monthly spend</p>
+              <p className="mt-3 text-3xl font-bold">$1,620</p>
+              <p className="mt-2 text-xs text-emerald-400">
+                Illustrative example
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-5">
+              <p className="text-sm text-zinc-400">Potential monthly savings</p>
+              <p className="mt-3 text-3xl font-bold text-emerald-400">
+                $830
+              </p>
+              <p className="mt-2 text-xs text-emerald-400">
+                33.9% potential reduction
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 rounded-xl border border-white/5 bg-[#18181b] p-5">
+            <div className="mb-5 flex items-center gap-2">
+              <CircleDollarSign size={18} className="text-emerald-400" />
+              <p className="text-sm font-semibold">Where savings come from</p>
+            </div>
+
+            {[
+              ["Model optimization", "45%"],
+              ["Prompt caching", "30%"],
+              ["Batch processing", "25%"],
+            ].map(([name, value]) => (
+              <div key={name} className="mb-4 last:mb-0">
+                <div className="mb-2 flex justify-between text-xs">
+                  <span className="text-zinc-400">{name}</span>
+                  <span className="text-white">{value}</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                  <div
+                    className="h-full rounded-full bg-emerald-400"
+                    style={{ width: value }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      </main>
-    </div>
+      </section>
+
+      {/* Features */}
+      <section id="features" className="border-t border-white/5 bg-[#0d0d10] py-24">
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="max-w-2xl">
+            <p className="text-sm font-semibold uppercase tracking-widest text-emerald-400">
+              What TokenTally does
+            </p>
+            <h2 className="mt-4 text-3xl font-bold md:text-5xl">
+              Spend smarter. Build better.
+            </h2>
+            <p className="mt-5 leading-7 text-zinc-400">
+              Get a clearer picture of your AI infrastructure costs and make
+              optimization decisions with confidence.
+            </p>
+          </div>
+
+          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {features.map((feature) => {
+              const Icon = feature.icon;
+
+              return (
+                <div
+                  key={feature.title}
+                  className="rounded-2xl border border-white/10 bg-[#141417] p-6 transition hover:-translate-y-1 hover:border-emerald-400/30"
+                >
+                  <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-400">
+                    <Icon size={22} />
+                  </div>
+                  <h3 className="text-lg font-semibold">{feature.title}</h3>
+                  <p className="mt-3 text-sm leading-6 text-zinc-400">
+                    {feature.description}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section id="how-it-works" className="py-24">
+        <div className="mx-auto max-w-7xl px-6 text-center">
+          <p className="text-sm font-semibold uppercase tracking-widest text-emerald-400">
+            Simple process
+          </p>
+          <h2 className="mt-4 text-3xl font-bold md:text-5xl">
+            From usage to savings in three steps.
+          </h2>
+
+          <div className="mt-14 grid gap-8 text-left md:grid-cols-3">
+            {[
+              ["01", "Describe your workload", "Enter your AI providers, models, and usage patterns."],
+              ["02", "Analyze your spending", "TokenTally evaluates pricing and optimization opportunities."],
+              ["03", "Discover your savings", "Compare your current spending with potential optimized costs."],
+            ].map(([number, title, description]) => (
+              <div key={number} className="border-t border-white/10 pt-6">
+                <span className="text-sm font-bold text-emerald-400">{number}</span>
+                <h3 className="mt-4 text-xl font-semibold">{title}</h3>
+                <p className="mt-3 text-sm leading-7 text-zinc-400">
+                  {description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="px-6 pb-24">
+        <div className="mx-auto max-w-5xl rounded-3xl border border-emerald-400/20 bg-emerald-400/5 px-6 py-16 text-center md:px-16">
+          <Database className="mx-auto text-emerald-400" size={32} />
+          <h2 className="mt-6 text-3xl font-bold md:text-5xl">
+            Take control of your AI costs.
+          </h2>
+          <p className="mx-auto mt-5 max-w-xl leading-7 text-zinc-400">
+            Start with your existing workloads and find out where your AI
+            infrastructure could become more efficient.
+          </p>
+          <Link
+            href="/analyze"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-emerald-400 px-7 py-4 font-semibold text-black transition hover:bg-emerald-300"
+          >
+            Start optimizing <ArrowRight size={18} />
+          </Link>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-white/5 py-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-sm text-zinc-500 md:flex-row">
+          <p>
+            © 2026 TokenTally. Built for smarter AI
+            spending.
+          </p>
+          <p>Know what your AI costs. Discover what you could save.</p>
+        </div>
+      </footer>
+    </main>
   );
 }
