@@ -42,10 +42,27 @@ export function getRecommendations(
         return null;
       }
 
+      // Do not carry provider-specific pricing settings
+      // from the original model to an alternative.
       const alternativeWorkload: Workload = {
         ...workload,
         model,
         provider: details.provider,
+
+        cacheWritePercent: "0",
+        cacheDuration: "5m",
+        cacheStorageHours: "0",
+        cacheStorageTokens: "0",
+        peakPercent: "0",
+
+        // Keep only optimizations supported by the alternative.
+        cache: details.supportsCaching
+          ? workload.cache
+          : "0",
+
+        batch: details.supportsBatch
+          ? workload.batch
+          : "0",
       };
 
       const result = calculateCost(alternativeWorkload);

@@ -3,17 +3,68 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { jsPDF } from "jspdf";
 import { calculateCost, Workload } from "@/lib/costEngine";
 import {
   getRecommendations,
   ModelRecommendation,
 } from "@/lib/recommendations";
+import { pricing } from "@/lib/pricing";
 
 type WorkloadResult = {
   workload: Workload;
   result: ReturnType<typeof calculateCost>;
   recommendations: ModelRecommendation[];
 };
+
+type SavedWorkload = Workload & {
+  mode?: "basic" | "advanced";
+  cacheWritePercent?: string;
+  cacheDuration?: "5m" | "1h";
+  cacheStorageHours?: string;
+  cacheStorageTokens?: string;
+  peakPercent?: string;
+};
+
+function prepareWorkload(workload: SavedWorkload): Workload {
+  const modelPricing = pricing[workload.model];
+
+  if (!modelPricing) {
+    throw new Error(`Pricing unavailable for model: ${workload.model}`);
+  }
+
+  if (workload.mode !== "advanced") {
+    return {
+      ...workload,
+      cacheWritePercent: "0",
+      cacheDuration: "5m",
+      cacheStorageHours: "0",
+      cacheStorageTokens: "0",
+      peakPercent: "0",
+    };
+  }
+
+  return {
+    ...workload,
+    cacheWritePercent:
+      modelPricing.cacheWrite5m !== undefined &&
+      modelPricing.cacheWrite1h !== undefined
+        ? workload.cacheWritePercent ?? "0"
+        : "0",
+    cacheStorageHours:
+      modelPricing.cacheStoragePerMillionTokensPerHour !== undefined
+        ? workload.cacheStorageHours ?? "0"
+        : "0",
+    cacheStorageTokens:
+      modelPricing.cacheStoragePerMillionTokensPerHour !== undefined
+        ? workload.cacheStorageTokens ?? "0"
+        : "0",
+    peakPercent:
+      modelPricing.peak !== undefined
+        ? workload.peakPercent ?? "0"
+        : "0",
+  };
+}
 
 export default function ResultPage() {
   const [results, setResults] = useState<WorkloadResult[]>([]);
@@ -35,18 +86,27 @@ export default function ResultPage() {
         return;
       }
 
-      const workloads: Workload[] = JSON.parse(saved);
+      const savedWorkloads: SavedWorkload[] = JSON.parse(saved);
 
-      if (!Array.isArray(workloads) || workloads.length === 0) {
+      if (!Array.isArray(savedWorkloads) || savedWorkloads.length === 0) {
         setError("No valid workloads found. Please enter your workload first.");
         return;
       }
 
-      const calculatedResults = workloads.map((workload) => ({
-        workload,
-        result: calculateCost(workload),
-        recommendations: getRecommendations(workload, 3),
-      }));
+      const calculatedResults = savedWorkloads.map((savedWorkload) => {
+        const workload = prepareWorkload(savedWorkload);
+
+        return {
+          workload,
+          result: calculateCost(workload),
+          recommendations: getRecommendations(workload, 3),
+        };
+      });
+
+      localStorage.setItem(
+        "tokentally-workloads",
+        JSON.stringify(calculatedResults.map((item) => item.workload))
+      );
 
       setResults(calculatedResults);
     } catch (err) {
@@ -132,6 +192,271 @@ export default function ResultPage() {
     }
   }
 
+  function handleDownloadPDF() {
+    if (results.length === 0 || !reportId) return;
+
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 18;
+    const contentWidth = pageWidth - margin * 2;
+    let y = 20;
+
+    const addText = (
+      value: string,
+      options?: {
+        size?: number;
+        bold?: boolean;
+        color?: [number, number, number];
+        gap?: number;
+      }
+    ) => {
+      const size = options?.size ?? 10;
+      const color = options?.color ?? [55, 65, 81];
+      const gap = options?.gap ?? 5;
+
+      doc.setFont("helvetica", options?.bold ? "bold" : "normal");
+      doc.setFontSize(size);
+      doc.setTextColor(...color);
+
+      const lines = doc.splitTextToSize(value, contentWidth);
+      const lineHeight = size * 0.45;
+
+      if (y + lines.length * lineHeight + gap > pageHeight - margin) {
+        doc.addPage();
+        y = 20;
+      }
+
+      doc.text(lines, margin, y);
+      y += lines.length * lineHeight + gap;
+    };
+
+    const addSection = (heading: string) => {
+      y += 4;
+
+      if (y + 14 > pageHeight - margin) {
+        doc.addPage();
+        y = 20;
+      }
+
+      doc.setFillColor(16, 185, 129);
+      doc.roundedRect(margin, y - 5, contentWidth, 10, 2, 2, "F");
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(255, 255, 255);
+      doc.text(heading, margin + 4, y + 1.5);
+
+      y += 14;
+    };
+
+    const addDivider = () => {
+      doc.setDrawColor(220, 220, 220);
+      doc.line(margin, y, pageWidth - margin, y);
+      y += 7;
+    };
+
+    // Report heading
+    doc.setFillColor(9, 9, 11);
+    doc.rect(0, 0, pageWidth, 43, "F");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(21);
+    doc.setTextColor(255, 255, 255);
+    doc.text("LLM Cost Analysis Report", margin, 20);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(190, 190, 200);
+    doc.text(
+      `Generated on ${new Date().toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      })}`,
+      margin,
+      30
+    );
+
+    y = 55;
+
+    addText("Executive Summary", {
+      size: 15,
+      bold: true,
+      color: [20, 20, 25],
+      gap: 8,
+    });
+
+    addText(`Total workloads analyzed: ${results.length}`, {
+      size: 10,
+      bold: true,
+    });
+
+    addSection("Overall Cost Summary");
+
+    const summaryRows = [
+      ["Current monthly cost", `$${totalCurrentCost.toFixed(2)}`],
+      ["Optimized monthly cost", `$${totalOptimizedCost.toFixed(2)}`],
+      ["Monthly pricing savings", `$${totalSavings.toFixed(2)}`],
+      ["Annual pricing savings", `$${(totalSavings * 12).toFixed(2)}`],
+      ["Estimated cost reduction", `${savingsPercentage.toFixed(1)}%`],
+      [
+        "Additional model-switching savings",
+        `$${totalPotentialSwitchingSavings.toFixed(2)}/month`,
+      ],
+    ];
+
+    summaryRows.forEach(([label, value]) => {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.setTextColor(75, 85, 99);
+      doc.text(label, margin + 2, y);
+
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(20, 20, 25);
+      doc.text(value, pageWidth - margin - 2, y, { align: "right" });
+
+      y += 8;
+    });
+
+    y += 3;
+    addDivider();
+
+    addText(
+      "Model-switching savings are separate from pricing optimization savings and are not included in the optimized monthly cost.",
+      {
+        size: 9,
+        color: [90, 90, 90],
+        gap: 8,
+      }
+    );
+
+    // Individual workloads
+    results.forEach(({ workload, result, recommendations }, index) => {
+      addSection(`Workload ${index + 1}`);
+
+      addText(`Model: ${workload.model}`, {
+        size: 12,
+        bold: true,
+        color: [20, 20, 25],
+      });
+
+      addText(`Provider: ${workload.provider}`);
+      addText(`Task: ${workload.task}`);
+      addText(`Quality requirement: ${workload.quality}`);
+
+      addDivider();
+
+      addText("Workload Cost Breakdown", {
+        size: 10,
+        bold: true,
+        color: [20, 20, 25],
+      });
+
+      addText(`Current monthly cost: $${result.currentCost.toFixed(2)}`);
+      addText(`Optimized monthly cost: $${result.optimizedCost.toFixed(2)}`);
+      addText(`Monthly savings: $${result.savings.toFixed(2)}`);
+      addText(`Annual savings: $${(result.savings * 12).toFixed(2)}`);
+
+      y += 3;
+
+      addText("Suitable Cheaper Alternatives", {
+        size: 11,
+        bold: true,
+        color: [20, 20, 25],
+      });
+
+      if (recommendations.length === 0) {
+        addText(
+          "No cheaper alternatives passed the current suitability filters.",
+          {
+            size: 9,
+          }
+        );
+      } else {
+        recommendations.forEach((recommendation, recommendationIndex) => {
+          addText(
+            `${recommendationIndex + 1}. ${recommendation.model} (${recommendation.provider})`,
+            {
+              size: 10,
+              bold: true,
+              color: [5, 120, 80],
+              gap: 4,
+            }
+          );
+
+          addText(
+            `Estimated monthly cost: $${recommendation.estimatedMonthlyCost.toFixed(2)}`
+          );
+
+          addText(
+            `Potential monthly savings: $${recommendation.monthlySavings.toFixed(2)}`
+          );
+
+          addText(
+            `Potential annual savings: $${(recommendation.monthlySavings * 12).toFixed(2)}`
+          );
+
+          addText(
+            `Estimated cheaper by: ${recommendation.savingsPercentage.toFixed(1)}%`
+          );
+
+          addText(`Compatibility note: ${recommendation.qualityNote}`, {
+            size: 9,
+            color: [100, 100, 100],
+          });
+
+          addText(`Official pricing source: ${recommendation.source}`, {
+            size: 8,
+            color: [30, 90, 160],
+            gap: 7,
+          });
+        });
+      }
+
+      addDivider();
+    });
+
+    // Disclaimer
+    addSection("Important Notes");
+
+    addText(
+      "All figures are estimates based on the workload information and pricing data currently configured in this application. Actual costs may vary based on provider pricing changes, usage patterns, caching behavior, batch eligibility, and other charges."
+    );
+
+    addText(
+      "Cheaper model recommendations are preliminary compatibility suggestions. Validate output quality, latency, reliability, and actual costs before switching models."
+    );
+
+    // Page numbers
+    const totalPages = doc.getNumberOfPages();
+
+    for (let page = 1; page <= totalPages; page++) {
+      doc.setPage(page);
+
+      doc.setDrawColor(220, 220, 220);
+      doc.line(
+        margin,
+        pageHeight - 13,
+        pageWidth - margin,
+        pageHeight - 13
+      );
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(130, 130, 130);
+
+      doc.text(
+        `LLM Cost Analysis | Page ${page} of ${totalPages}`,
+        pageWidth / 2,
+        pageHeight - 7,
+        { align: "center" }
+      );
+    }
+
+    doc.save("llm-cost-analysis-report.pdf");
+  }
+
   const totalCurrentCost = results.reduce(
     (total, item) => total + item.result.currentCost,
     0
@@ -148,9 +473,7 @@ export default function ResultPage() {
   );
 
   const savingsPercentage =
-    totalCurrentCost > 0
-      ? (totalSavings / totalCurrentCost) * 100
-      : 0;
+    totalCurrentCost > 0 ? (totalSavings / totalCurrentCost) * 100 : 0;
 
   const totalPotentialSwitchingSavings = results.reduce(
     (total, item) =>
@@ -159,33 +482,36 @@ export default function ResultPage() {
   );
 
   return (
-    <main className="min-h-screen bg-[#09090b] px-6 py-16 text-white">
+    <main className="min-h-screen bg-zinc-50 px-6 py-16 text-zinc-950 transition-colors duration-200 dark:bg-[#09090b] dark:text-white">
       <div className="mx-auto max-w-5xl">
-        <Link href="/analyze" className="text-sm text-emerald-400">
+        <Link
+          href="/analyze"
+          className="text-sm text-emerald-600 transition hover:text-emerald-500 dark:text-emerald-400"
+        >
           ← Back to analyzer
         </Link>
 
         <h1 className="mt-8 text-4xl font-bold">Your cost analysis</h1>
 
-        <p className="mt-3 text-zinc-400">
+        <p className="mt-3 text-zinc-600 dark:text-zinc-400">
           Monthly cost analysis across all your AI workloads
         </p>
 
         {error && (
-          <p className="mt-8 rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-400">
+          <p className="mt-8 rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-red-600 dark:text-red-400">
             {error}
           </p>
         )}
 
         {results.length > 0 && (
           <>
-            <div className="mt-8 rounded-2xl border border-white/10 bg-[#18181b] p-6">
+            <div className="mt-8 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#18181b] dark:shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-semibold">
                     Save your cost analysis
                   </h2>
-                  <p className="mt-1 text-sm text-zinc-400">
+                  <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                     Store this report securely in your database.
                   </p>
                 </div>
@@ -193,7 +519,7 @@ export default function ResultPage() {
                 <button
                   onClick={handleSaveReport}
                   disabled={saving || Boolean(reportId)}
-                  className="rounded-lg bg-emerald-400 px-5 py-3 font-semibold text-black transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-lg bg-emerald-500 px-5 py-3 font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving
                     ? "Saving..."
@@ -204,21 +530,50 @@ export default function ResultPage() {
               </div>
 
               {saveMessage && (
-                <p className="mt-4 text-sm text-emerald-400">
+                <p
+                  className={`mt-4 text-sm ${
+                    reportId
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-red-600 dark:text-red-400"
+                  }`}
+                >
                   {saveMessage}
                 </p>
               )}
 
               {reportId && (
-                <p className="mt-2 break-all text-xs text-zinc-500">
-                  Report ID: {reportId}
-                </p>
+                <div className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-50 p-4 dark:border-emerald-400/20 dark:bg-emerald-400/5">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        <span className="mr-2">✓</span>
+                        Your report is safely saved!
+                      </p>
+
+                      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                        Your report has been stored in the database. You can
+                        now download a PDF copy.
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={handleDownloadPDF}
+                      className="rounded-lg border border-emerald-500 bg-white px-5 py-3 font-semibold text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-400/30 dark:bg-zinc-900 dark:text-emerald-400 dark:hover:bg-zinc-800"
+                    >
+                      ↓ Download PDF
+                    </button>
+                  </div>
+
+                  <p className="mt-3 break-all text-xs text-zinc-500">
+                    Report ID: {reportId}
+                  </p>
+                </div>
               )}
 
-              <div className="mt-6 border-t border-white/10 pt-5">
+              <div className="mt-6 border-t border-zinc-200 pt-5 dark:border-white/10">
                 <h3 className="font-semibold">Email your report</h3>
 
-                <p className="mt-1 text-sm text-zinc-400">
+                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                   Receive your saved cost analysis directly in your inbox.
                 </p>
 
@@ -228,20 +583,20 @@ export default function ResultPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Enter your email address"
-                    className="flex-1 rounded-lg border border-white/10 bg-[#09090b] px-4 py-3 text-white outline-none focus:border-emerald-400"
+                    className="flex-1 rounded-lg border border-zinc-300 bg-white px-4 py-3 text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 dark:border-white/10 dark:bg-[#09090b] dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-emerald-400"
                   />
 
                   <button
                     onClick={handleSendEmail}
                     disabled={!reportId || sendingEmail}
-                    className="rounded-lg bg-blue-500 px-5 py-3 font-semibold text-white transition hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {sendingEmail ? "Sending..." : "Email report"}
                   </button>
                 </div>
 
                 {emailMessage && (
-                  <p className="mt-3 text-sm text-emerald-400">
+                  <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">
                     {emailMessage}
                   </p>
                 )}
@@ -249,31 +604,35 @@ export default function ResultPage() {
             </div>
 
             <div className="mt-10 grid gap-5 sm:grid-cols-2">
-              <div className="rounded-2xl border border-white/10 bg-[#18181b] p-6">
-                <p className="text-sm text-zinc-400">Current monthly cost</p>
+              <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#18181b] dark:shadow-none">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  Current monthly cost
+                </p>
                 <p className="mt-3 text-3xl font-bold">
                   ${totalCurrentCost.toFixed(2)}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-6">
-                <p className="text-sm text-zinc-400">Optimized monthly cost</p>
-                <p className="mt-3 text-3xl font-bold text-emerald-400">
+              <div className="rounded-2xl border border-emerald-400/30 bg-emerald-50 p-6 dark:border-emerald-400/20 dark:bg-emerald-400/5">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  Optimized monthly cost
+                </p>
+                <p className="mt-3 text-3xl font-bold text-emerald-600 dark:text-emerald-400">
                   ${totalOptimizedCost.toFixed(2)}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-[#18181b] p-6">
-                <p className="text-sm text-zinc-400">
+              <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#18181b] dark:shadow-none">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
                   Monthly savings from pricing optimizations
                 </p>
-                <p className="mt-3 text-3xl font-bold text-emerald-400">
+                <p className="mt-3 text-3xl font-bold text-emerald-600 dark:text-emerald-400">
                   ${totalSavings.toFixed(2)}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-[#18181b] p-6">
-                <p className="text-sm text-zinc-400">
+              <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#18181b] dark:shadow-none">
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
                   Annual savings from pricing optimizations
                 </p>
                 <p className="mt-3 text-3xl font-bold">
@@ -285,14 +644,14 @@ export default function ResultPage() {
               </div>
             </div>
 
-            <div className="mt-6 rounded-xl border border-blue-400/20 bg-blue-400/5 p-5">
-              <h2 className="font-semibold text-blue-200">
+            <div className="mt-6 rounded-xl border border-blue-400/30 bg-blue-50 p-5 dark:border-blue-400/20 dark:bg-blue-400/5">
+              <h2 className="font-semibold text-blue-700 dark:text-blue-200">
                 Potential additional savings from switching models
               </h2>
-              <p className="mt-2 text-2xl font-bold text-white">
+              <p className="mt-2 text-2xl font-bold text-zinc-950 dark:text-white">
                 ${totalPotentialSwitchingSavings.toFixed(2)}/month
               </p>
-              <p className="mt-2 text-sm leading-6 text-zinc-400">
+              <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
                 This is an estimate based on the cheapest recommended
                 alternative for each workload. It is separate from the
                 pricing optimization savings above and is not included
@@ -309,61 +668,67 @@ export default function ResultPage() {
               {results.map(({ workload, result, recommendations }, index) => (
                 <div
                   key={`${workload.provider}-${workload.model}-${index}`}
-                  className="rounded-2xl border border-white/10 bg-[#18181b] p-6"
+                  className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-[#18181b] dark:shadow-none"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-lg font-semibold">
                         {workload.model}
                       </p>
-                      <p className="mt-1 text-sm text-zinc-400">
+                      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                         {workload.provider}
                       </p>
                     </div>
 
-                    <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-sm text-emerald-400">
+                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-400">
                       Workload {index + 1}
                     </span>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap gap-2 text-xs text-zinc-400">
-                    <span className="rounded-full bg-white/5 px-3 py-1">
+                  <div className="mt-4 flex flex-wrap gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                    <span className="rounded-full bg-zinc-100 px-3 py-1 dark:bg-white/5">
                       Task: {workload.task}
                     </span>
-                    <span className="rounded-full bg-white/5 px-3 py-1">
+                    <span className="rounded-full bg-zinc-100 px-3 py-1 dark:bg-white/5">
                       Quality: {workload.quality}
                     </span>
                   </div>
 
                   <div className="mt-6 grid gap-5 sm:grid-cols-3">
                     <div>
-                      <p className="text-sm text-zinc-400">Current cost</p>
+                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                        Current cost
+                      </p>
                       <p className="mt-2 text-xl font-semibold">
                         ${result.currentCost.toFixed(2)}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-sm text-zinc-400">Optimized cost</p>
-                      <p className="mt-2 text-xl font-semibold text-emerald-400">
+                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                        Optimized cost
+                      </p>
+                      <p className="mt-2 text-xl font-semibold text-emerald-600 dark:text-emerald-400">
                         ${result.optimizedCost.toFixed(2)}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-sm text-zinc-400">Monthly savings</p>
-                      <p className="mt-2 text-xl font-semibold text-emerald-400">
+                      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                        Monthly savings
+                      </p>
+                      <p className="mt-2 text-xl font-semibold text-emerald-600 dark:text-emerald-400">
                         ${result.savings.toFixed(2)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-8 border-t border-white/10 pt-6">
+                  <div className="mt-8 border-t border-zinc-200 pt-6 dark:border-white/10">
                     <h3 className="text-lg font-semibold">
                       Suitable cheaper alternatives
                     </h3>
 
-                    <p className="mt-2 text-sm text-zinc-400">
+                    <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
                       Alternatives pass preliminary task and quality filters.
                       Test them with real outputs before switching.
                     </p>
@@ -378,19 +743,19 @@ export default function ResultPage() {
                         {recommendations.map((recommendation) => (
                           <div
                             key={recommendation.model}
-                            className="rounded-xl border border-white/10 bg-[#09090b] p-4"
+                            className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-white/10 dark:bg-[#09090b]"
                           >
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <div>
                                 <p className="font-medium">
                                   {recommendation.model}
                                 </p>
-                                <p className="mt-1 text-sm text-zinc-400">
+                                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
                                   {recommendation.provider}
                                 </p>
                               </div>
 
-                              <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs text-emerald-400">
+                              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-400">
                                 {recommendation.savingsPercentage.toFixed(1)}%
                                 cheaper
                               </span>
@@ -410,7 +775,7 @@ export default function ResultPage() {
                                 <p className="text-xs text-zinc-500">
                                   Potential monthly savings
                                 </p>
-                                <p className="mt-1 font-semibold text-emerald-400">
+                                <p className="mt-1 font-semibold text-emerald-600 dark:text-emerald-400">
                                   ${recommendation.monthlySavings.toFixed(2)}
                                 </p>
                               </div>
@@ -419,17 +784,17 @@ export default function ResultPage() {
                                 <p className="text-xs text-zinc-500">
                                   Potential annual savings
                                 </p>
-                                <p className="mt-1 font-semibold text-emerald-400">
+                                <p className="mt-1 font-semibold">
                                   ${(recommendation.monthlySavings * 12).toFixed(2)}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="mt-4 rounded-lg border border-blue-400/20 bg-blue-400/5 p-3 text-sm text-blue-200">
+                            <div className="mt-4 rounded-lg border border-blue-400/30 bg-blue-50 p-3 text-sm text-blue-700 dark:border-blue-400/20 dark:bg-blue-400/5 dark:text-blue-200">
                               Preliminary compatibility assessment
                             </div>
 
-                            <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">
+                            <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-50 p-3 text-xs leading-5 text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/5 dark:text-amber-200">
                               {recommendation.qualityNote}
                             </p>
 
@@ -437,7 +802,7 @@ export default function ResultPage() {
                               href={recommendation.source}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="mt-4 inline-block text-xs text-emerald-400 underline"
+                              className="mt-4 inline-block text-xs text-emerald-600 underline dark:text-emerald-400"
                             >
                               View official pricing source
                             </a>

@@ -12,8 +12,6 @@ export type Workload = {
   quality: string;
   cache: string;
   batch: string;
-
-  // Advanced pricing inputs (optional for backward compatibility)
   cacheWritePercent?: string;
   cacheDuration?: "5m" | "1h";
   cacheStorageHours?: string;
@@ -37,9 +35,7 @@ function readNumber(
   value: string | undefined,
   defaultValue = 0
 ): number {
-  if (value === undefined) {
-    return defaultValue;
-  }
+  if (value === undefined) return defaultValue;
 
   if (value.trim() === "") {
     throw new Error(`${field} cannot be empty.`);
@@ -109,13 +105,9 @@ export function calculateCost(workload: Workload): CostResult {
     workload.peakPercent
   );
 
-  const numericFields = [
-    requests,
-    inputTokens,
-    outputTokens,
-  ];
-
-  if (numericFields.some((value) => !Number.isInteger(value))) {
+  if (
+    ![requests, inputTokens, outputTokens].every(Number.isInteger)
+  ) {
     throw new Error("Requests and token counts must be whole numbers.");
   }
 
@@ -147,34 +139,25 @@ export function calculateCost(workload: Workload): CostResult {
     );
   }
 
-  const totalInput = requests * inputTokens;
-  const totalOutput = requests * outputTokens;
+  if (requestedCachePercent > 0 && !rate.supportsCaching) {
+    throw new Error("This model does not support cached input pricing.");
+  }
 
-  // Disable unsupported optimizations.
-  const cachePercent = rate.supportsCaching
-    ? requestedCachePercent
-    : 0;
+  if (requestedBatchPercent > 0 && !rate.supportsBatch) {
+    throw new Error("This model does not support batch pricing.");
+  }
 
-  const batchPercent = rate.supportsBatch
-    ? requestedBatchPercent
-    : 0;
-
-  const cacheWritePercent =
-    rate.cacheWrite5m !== undefined &&
-    rate.cacheWrite1h !== undefined
-      ? requestedCacheWritePercent
-      : 0;
-
-  if (requestedCacheWritePercent > 0 && cacheWritePercent === 0) {
+  if (
+    requestedCacheWritePercent > 0 &&
+    (rate.cacheWrite5m === undefined ||
+      rate.cacheWrite1h === undefined)
+  ) {
     throw new Error(
       "This model does not support separately priced cache writes."
     );
   }
 
-  if (
-    requestedPeakPercent > 0 &&
-    rate.peak === undefined
-  ) {
+  if (requestedPeakPercent > 0 && rate.peak === undefined) {
     throw new Error(
       "Peak-hour pricing is not available for this model."
     );
@@ -198,7 +181,14 @@ export function calculateCost(workload: Workload): CostResult {
     );
   }
 
-  // Apply peak/off-peak weighted pricing.
+  const totalInput = requests * inputTokens;
+  const totalOutput = requests * outputTokens;
+
+  const cachePercent = requestedCachePercent;
+  const batchPercent = requestedBatchPercent;
+  const cacheWritePercent = requestedCacheWritePercent;
+
+  // Calculate standard and peak-weighted rates.
   const inputRate = weightedRate(
     rate.input,
     rate.peak?.input,
@@ -217,19 +207,19 @@ export function calculateCost(workload: Workload): CostResult {
     requestedPeakPercent
   );
 
-  // Current cost is the baseline without optimizations.
+  // Baseline cost before pricing optimizations.
   const inputCost = (totalInput / 1_000_000) * inputRate;
   const outputCost = (totalOutput / 1_000_000) * outputRate;
   const currentCost = inputCost + outputCost;
 
-  // Split input tokens into cache hits, cache writes and normal input.
+  // Divide input tokens into cached, cache-write and normal tokens.
   const cacheHitTokens = totalInput * (cachePercent / 100);
   const cacheWriteTokens = totalInput * (cacheWritePercent / 100);
 
   const normalInputTokens =
     totalInput - cacheHitTokens - cacheWriteTokens;
 
-  // Split each input category into batch and non-batch usage.
+  // Divide each input category into batch and regular usage.
   const batchFraction = batchPercent / 100;
   const normalFraction = 1 - batchFraction;
 
@@ -242,11 +232,6 @@ export function calculateCost(workload: Workload): CostResult {
   const batchNormalInputTokens = normalInputTokens * batchFraction;
   const normalNormalInputTokens = normalInputTokens * normalFraction;
 
-  // Batch cache-hit pricing.
-  const batchCachedRate =
-    rate.batchCachedInput ?? rate.batchInput;
-
-  // Batch cache-write pricing.
   const cacheDuration = workload.cacheDuration ?? "5m";
 
   const standardCacheWriteRate =
@@ -259,21 +244,28 @@ export function calculateCost(workload: Workload): CostResult {
       ? rate.batchCacheWrite1h
       : rate.batchCacheWrite5m;
 
+  // Only apply batch cache-hit discounts when explicitly configured.
+  // Otherwise, use the regular cached-input rate.
+  const batchCachedRate =
+    rate.batchCachedInput ?? cachedRate;
+
   const cacheHitCost =
     (normalCacheHitTokens / 1_000_000) * cachedRate +
     (batchCacheHitTokens / 1_000_000) * batchCachedRate;
 
+  // Only apply a batch cache-write discount when explicitly configured.
+  // Otherwise, use the regular cache-write rate.
   const cacheWriteCost =
     (normalCacheWriteTokens / 1_000_000) *
       (standardCacheWriteRate ?? rate.input) +
     (batchCacheWriteTokens / 1_000_000) *
-      (batchCacheWriteRate ?? rate.batchInput);
+      (batchCacheWriteRate ?? standardCacheWriteRate ?? rate.input);
 
   const normalInputCost =
     (normalNormalInputTokens / 1_000_000) * inputRate +
     (batchNormalInputTokens / 1_000_000) * rate.batchInput;
 
-  // Output tokens receive batch pricing where eligible.
+  // Apply batch pricing to output tokens.
   const batchOutputTokens = totalOutput * batchFraction;
   const normalOutputTokens = totalOutput - batchOutputTokens;
 
@@ -281,7 +273,7 @@ export function calculateCost(workload: Workload): CostResult {
     (normalOutputTokens / 1_000_000) * outputRate +
     (batchOutputTokens / 1_000_000) * rate.batchOutput;
 
-  // Explicit cache storage charges, where supported.
+  // Add explicit cache storage charges where supported.
   const cacheStorageCost =
     rate.cacheStoragePerMillionTokensPerHour !== undefined
       ? (cacheStorageTokens / 1_000_000) *
