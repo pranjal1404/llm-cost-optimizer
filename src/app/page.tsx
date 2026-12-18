@@ -2,7 +2,6 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  ArrowUpRight,
   Brain,
   ChartNoAxesCombined,
   CircleDollarSign,
@@ -10,7 +9,6 @@ import {
   Gauge,
   Layers3,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 
 const features = [
@@ -62,13 +60,6 @@ export default function Home() {
             How it works
           </a>
         </div>
-
-        <Link
-          href="/analyze"
-          className="flex items-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-emerald-300"
-        >
-          Analyze costs <ArrowUpRight size={16} />
-        </Link>
       </nav>
 
       {/* Hero */}
@@ -76,15 +67,10 @@ export default function Home() {
         <div className="absolute left-1/2 top-10 -z-0 h-80 w-80 -translate-x-1/2 rounded-full bg-emerald-500/10 blur-[120px]" />
 
         <div className="relative">
-          <div className="mx-auto mb-8 flex w-fit items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-400/5 px-4 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-300">
-            <Sparkles size={14} />
-            AI cost intelligence for modern teams
-          </div>
-
           <h1 className="mx-auto max-w-4xl text-5xl font-bold leading-tight tracking-tight md:text-7xl">
             Your AI costs are growing.
             <span className="block text-emerald-500 dark:text-emerald-400">
-              They don't have to.
+              They don&apos;t have to.
             </span>
           </h1>
 

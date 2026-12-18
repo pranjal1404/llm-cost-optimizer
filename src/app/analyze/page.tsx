@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -79,6 +80,8 @@ const createWorkload = (id: number): Workload => ({
 });
 
 export default function AnalyzePage() {
+  const router = useRouter();
+
   const [workloads, setWorkloads] = useState<Workload[]>([
     createWorkload(1),
   ]);
@@ -421,7 +424,7 @@ export default function AnalyzePage() {
       JSON.stringify(workloadsForCalculation)
     );
 
-    window.location.href = "/analyze/result";
+    router.push("/analyze/result");
   }
 
   const inputClass =

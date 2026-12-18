@@ -66,54 +66,86 @@ function prepareWorkload(workload: SavedWorkload): Workload {
   };
 }
 
+function getBrowserId(): string {
+  let browserId = localStorage.getItem("llm-cost-browser-id");
+
+  if (!browserId) {
+    browserId = crypto.randomUUID();
+    localStorage.setItem("llm-cost-browser-id", browserId);
+  }
+
+  return browserId;
+}
+
 export default function ResultPage() {
   const [results, setResults] = useState<WorkloadResult[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [reportId, setReportId] = useState("");
+  const [shareUrl, setShareUrl] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
 
   const [email, setEmail] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailMessage, setEmailMessage] = useState("");
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("tokentally-workloads");
+    let cancelled = false;
 
-      if (!saved) {
-        setError("No saved workloads found. Please enter your workload first.");
-        return;
+    async function loadResults() {
+      // Defer state updates until after the effect has completed.
+      await Promise.resolve();
+
+      if (cancelled) return;
+
+      try {
+        const saved = localStorage.getItem("tokentally-workloads");
+
+        if (!saved) {
+          setError("No saved workloads found. Please enter your workload first.");
+          return;
+        }
+
+        const savedWorkloads: SavedWorkload[] = JSON.parse(saved);
+
+        if (!Array.isArray(savedWorkloads) || savedWorkloads.length === 0) {
+          setError("No valid workloads found. Please enter your workload first.");
+          return;
+        }
+
+        const calculatedResults = savedWorkloads.map((savedWorkload) => {
+          const workload = prepareWorkload(savedWorkload);
+
+          return {
+            workload,
+            result: calculateCost(workload),
+            recommendations: getRecommendations(workload, 3),
+          };
+        });
+
+        localStorage.setItem(
+          "tokentally-workloads",
+          JSON.stringify(calculatedResults.map((item) => item.workload))
+        );
+
+        if (!cancelled) {
+          setResults(calculatedResults);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Unable to calculate costs."
+          );
+        }
       }
-
-      const savedWorkloads: SavedWorkload[] = JSON.parse(saved);
-
-      if (!Array.isArray(savedWorkloads) || savedWorkloads.length === 0) {
-        setError("No valid workloads found. Please enter your workload first.");
-        return;
-      }
-
-      const calculatedResults = savedWorkloads.map((savedWorkload) => {
-        const workload = prepareWorkload(savedWorkload);
-
-        return {
-          workload,
-          result: calculateCost(workload),
-          recommendations: getRecommendations(workload, 3),
-        };
-      });
-
-      localStorage.setItem(
-        "tokentally-workloads",
-        JSON.stringify(calculatedResults.map((item) => item.workload))
-      );
-
-      setResults(calculatedResults);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to calculate costs."
-      );
     }
+
+    void loadResults();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function handleSaveReport() {
@@ -121,14 +153,18 @@ export default function ResultPage() {
 
     setSaving(true);
     setSaveMessage("");
+    setCopyMessage("");
 
     try {
+      const browserId = getBrowserId();
+
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          browserId,
           workloads: results.map((item) => item.workload),
         }),
       });
@@ -139,7 +175,26 @@ export default function ResultPage() {
         throw new Error(data.message || "Unable to save report.");
       }
 
+      if (!data.reportId || !data.shareUrl) {
+        throw new Error("Report saved, but the share link was not returned.");
+      }
+
       setReportId(data.reportId);
+      setShareUrl(data.shareUrl);
+
+      const savedReportIds = JSON.parse(
+        localStorage.getItem("llm-cost-saved-report-ids") || "[]"
+      ) as string[];
+
+      if (!savedReportIds.includes(data.reportId)) {
+        savedReportIds.push(data.reportId);
+
+        localStorage.setItem(
+          "llm-cost-saved-report-ids",
+          JSON.stringify(savedReportIds)
+        );
+      }
+
       setSaveMessage("Report saved successfully!");
     } catch (err) {
       setSaveMessage(
@@ -147,6 +202,17 @@ export default function ResultPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleCopyShareLink() {
+    if (!shareUrl) return;
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopyMessage("Share link copied!");
+    } catch {
+      setCopyMessage("Unable to copy link. Please copy it manually.");
     }
   }
 
@@ -256,7 +322,6 @@ export default function ResultPage() {
       y += 7;
     };
 
-    // Report heading
     doc.setFillColor(9, 9, 11);
     doc.rect(0, 0, pageWidth, 43, "F");
 
@@ -331,7 +396,6 @@ export default function ResultPage() {
       }
     );
 
-    // Individual workloads
     results.forEach(({ workload, result, recommendations }, index) => {
       addSection(`Workload ${index + 1}`);
 
@@ -369,9 +433,7 @@ export default function ResultPage() {
       if (recommendations.length === 0) {
         addText(
           "No cheaper alternatives passed the current suitability filters.",
-          {
-            size: 9,
-          }
+          { size: 9 }
         );
       } else {
         recommendations.forEach((recommendation, recommendationIndex) => {
@@ -417,7 +479,6 @@ export default function ResultPage() {
       addDivider();
     });
 
-    // Disclaimer
     addSection("Important Notes");
 
     addText(
@@ -428,7 +489,6 @@ export default function ResultPage() {
       "Cheaper model recommendations are preliminary compatibility suggestions. Validate output quality, latency, reliability, and actual costs before switching models."
     );
 
-    // Page numbers
     const totalPages = doc.getNumberOfPages();
 
     for (let page = 1; page <= totalPages; page++) {
@@ -567,6 +627,36 @@ export default function ResultPage() {
                   <p className="mt-3 break-all text-xs text-zinc-500">
                     Report ID: {reportId}
                   </p>
+
+                  {shareUrl && (
+                    <div className="mt-5 border-t border-emerald-400/20 pt-4">
+                      <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+                        Public share link
+                      </p>
+
+                      <a
+                        href={shareUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 block break-all text-sm text-emerald-600 underline decoration-emerald-500/50 underline-offset-4 transition hover:text-emerald-500 dark:text-emerald-400 dark:hover:text-emerald-300"
+                      >
+                        {shareUrl}
+                      </a>
+
+                      <button
+                        onClick={handleCopyShareLink}
+                        className="mt-3 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                      >
+                        Copy share link
+                      </button>
+
+                      {copyMessage && (
+                        <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-400">
+                          {copyMessage}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
