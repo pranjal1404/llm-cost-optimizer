@@ -1,22 +1,34 @@
-
 "use client";
 
+import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
+import { Moon, Sun } from "lucide-react";
 
 export default function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
 
-  const isDark = resolvedTheme === "dark";
+  useEffect(() => {
+    // Wait for client hydration so the theme icon matches the resolved theme without mismatch.
+    const frame = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const isDark = mounted && resolvedTheme === "dark";
 
   return (
     <button
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={isDark ? "Dark Mode" : "Light Mode"}
-      className="fixed right-5 top-4 z-[9999] flex items-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-900 shadow-lg transition hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-white dark:hover:bg-gray-800"
+      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      title={isDark ? "Light theme" : "Dark theme"}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] transition hover:border-[var(--foreground)]/30 hover:text-[var(--foreground)]"
     >
-      <span>{isDark ? "☀️" : "🌙"}</span>
-      {isDark ? "Dark Mode" : "Light Mode"}
+      {mounted ? (
+        isDark ? <Sun size={15} /> : <Moon size={15} />
+      ) : (
+        <span className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
     </button>
   );
 }

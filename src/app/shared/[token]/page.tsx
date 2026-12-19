@@ -1,395 +1,307 @@
-
-"use client";
-
-import { Suspense, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { Layers3 } from "lucide-react";
+import { ArrowRight, ExternalLink } from "lucide-react";
+import SiteHeader from "@/components/SiteHeader";
+import LeverChart from "@/components/LeverChart";
+import { getPublicSharedReport } from "@/lib/sharedReport";
+import { formatQualityLabel } from "@/lib/modelSuitability";
 
-type SharedReport = {
-  _id: string;
-  createdAt: string;
-  totals: {
-    currentCost: number;
-    optimizedCost: number;
-    savings: number;
-    annualSavings: number;
-    savingsPercentage: number;
+// Public share reports contain live dynamic token lookups and must render OG metadata in <head>.
+export const instant = false;
+
+function formatUsd(value: number) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}): Promise<Metadata> {
+  const { token } = await params;
+  const report = await getPublicSharedReport(token);
+
+  if (!report) {
+    return {
+      title: "Shared Report Unavailable — TokenTally",
+      description: "This LLM cost audit link could not be found.",
+    };
+  }
+
+  const savings = report.totals.savings;
+  const annual = report.totals.annualSavings;
+  const pct = report.totals.savingsPercentage;
+  const title =
+    savings >= 50
+      ? `${formatUsd(annual)}/yr LLM savings found — TokenTally`
+      : "LLM stack cost check — already efficient — TokenTally";
+  const description =
+    savings >= 50
+      ? `${formatUsd(report.totals.currentCost)}/mo → ${formatUsd(
+          report.totals.optimizedCost
+        )}/mo (${pct.toFixed(1)}% lower). Public report with email and company removed.`
+      : `Monthly spend of ${formatUsd(report.totals.currentCost)} checked across six providers. Run your own audit free.`;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "article",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
   };
-  workloads: {
-    workload: {
-      provider: string;
-      model: string;
-      task: string;
-      quality: string;
-    };
-    result: {
-      currentCost: number;
-      optimizedCost: number;
-      savings: number;
-    };
-    recommendations: {
-      provider: string;
-      model: string;
-      estimatedMonthlyCost: number;
-      monthlySavings: number;
-      savingsPercentage: number;
-      source: string;
-      qualityNote: string;
-    }[];
-  }[];
-};
+}
 
-function SharedReportContent() {
-  const params = useParams<{ token: string }>();
-  const token = params.token;
+export default async function SharedReportPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token } = await params;
+  const report = await getPublicSharedReport(token);
 
-  const [report, setReport] = useState<SharedReport | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!token) return;
-
-    async function fetchReport() {
-      try {
-        const response = await fetch(
-          `/api/shared/${encodeURIComponent(token)}`
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.message || "Unable to load shared report."
-          );
-        }
-
-        setReport(data.report);
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Something went wrong."
-        );
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchReport();
-  }, [token]);
-
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 2,
-    }).format(value);
-
-  const pageBackground =
-    "min-h-screen bg-white text-zinc-950 transition-colors duration-200 dark:bg-[#09090b] dark:text-white";
-
-  const cardStyle =
-    "rounded-2xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-[#141417]";
-
-  const mutedText = "text-zinc-500 dark:text-zinc-400";
-
-  if (loading) {
+  if (!report) {
     return (
-      <main className={`${pageBackground} flex items-center justify-center`}>
-        <p className={mutedText}>Loading shared report...</p>
-      </main>
-    );
-  }
-
-  if (error || !report) {
-    return (
-      <main className={`${pageBackground} flex items-center justify-center px-6`}>
-        <div className="max-w-md text-center">
-          <h1 className="mb-3 text-3xl font-bold">
-            Report unavailable
-          </h1>
-
-          <p className={mutedText}>
-            {error || "This report could not be found."}
+      <div className="flex min-h-screen flex-col">
+        <SiteHeader active="shared" />
+        <main className="mx-auto flex max-w-lg flex-1 flex-col items-center justify-center px-6 py-24 text-center">
+          <p className="font-mono text-xs uppercase tracking-wider text-[var(--muted)]">
+            404 · Not found
           </p>
-
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight">
+            This report link is unavailable
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
+            The share token may be invalid or the report was deleted by its creator.
+          </p>
           <Link
-            href="/"
-            className="mt-7 inline-flex items-center justify-center rounded-full bg-emerald-400 px-7 py-3 font-semibold text-black transition hover:bg-emerald-300"
+            href="/analyze"
+            className="mt-7 inline-flex items-center gap-2 rounded-md bg-[var(--foreground)] px-5 py-2.5 text-sm font-medium text-[var(--background)] transition hover:opacity-90"
           >
-            Go to homepage
+            Run a new audit <ArrowRight size={15} />
           </Link>
-        </div>
-      </main>
+        </main>
+      </div>
     );
   }
+
+  const { totals, workloads } = report;
+  const hasLevers =
+    totals.downgradeSavings !== undefined ||
+    totals.cachingSavings !== undefined ||
+    totals.batchSavings !== undefined ||
+    totals.routingSavings !== undefined;
 
   return (
-    <main className={pageBackground}>
-      {/* Navigation */}
-      <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
-        <Link href="/" className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400 text-black">
-            <Layers3 size={21} />
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader active="shared" />
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-12 sm:px-6 sm:py-16">
+        <header className="border-b border-[var(--border)] pb-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-xs uppercase tracking-wider text-[var(--muted)]">
+              Public cost audit · Email &amp; company stripped
+            </p>
+            <p className="font-mono text-xs text-[var(--muted)]">
+              {new Date(report.createdAt).toLocaleDateString("en-US", {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+              })}
+            </p>
           </div>
 
-          <span className="text-xl font-bold tracking-tight">
-            Token<span className="text-emerald-500 dark:text-emerald-400">Tally</span>
-          </span>
-        </Link>
-
-        <Link
-          href="/"
-          className={`text-sm transition hover:text-emerald-600 dark:hover:text-emerald-400 ${mutedText}`}
-        >
-          Back to homepage
-        </Link>
-      </nav>
-
-      <div className="mx-auto max-w-5xl px-6 pb-20 pt-12">
-        {/* Header */}
-        <header className="mb-10">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-400/5 px-4 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-300">
-            SHARED COST ANALYSIS
-          </div>
-
-          <h1 className="mb-3 text-4xl font-bold tracking-tight md:text-5xl">
-            Your cost analysis
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+            {totals.savings >= 50
+              ? `${formatUsd(totals.annualSavings)} in estimated annual savings`
+              : "This workload is already running lean"}
           </h1>
-
-          <p className={mutedText}>
-            Shared AI workload cost report
-          </p>
-
-          <p className={`mt-4 text-sm ${mutedText}`}>
-            Created: {new Date(report.createdAt).toLocaleString()}
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            {totals.savings >= 50
+              ? "Calculated deterministically from published per-token prices with non-overlapping levers."
+              : "Less than $50/month in self-serve savings detected — no inflated projections."}
           </p>
         </header>
 
-        {/* Cost Summary */}
-        <section className="mb-8 grid gap-4 md:grid-cols-3">
-          <div className={cardStyle}>
-            <p className={`text-sm ${mutedText}`}>
-              Current monthly cost
+        {/* Headline ledger */}
+        <section className="mt-8 grid gap-px overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--border)] sm:grid-cols-4">
+          <div className="bg-[var(--surface)] p-5">
+            <p className="text-xs text-[var(--muted)]">Current monthly</p>
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums">
+              {formatUsd(totals.currentCost)}
             </p>
-
-            <h2 className="mt-3 text-3xl font-bold">
-              {formatCurrency(report.totals.currentCost)}
-            </h2>
           </div>
-
-          <div className={cardStyle}>
-            <p className={`text-sm ${mutedText}`}>
-              Optimized monthly cost
+          <div className="bg-[var(--surface)] p-5">
+            <p className="text-xs text-[var(--muted)]">Optimized monthly</p>
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums">
+              {formatUsd(totals.optimizedCost)}
             </p>
-
-            <h2 className="mt-3 text-3xl font-bold">
-              {formatCurrency(report.totals.optimizedCost)}
-            </h2>
           </div>
-
-          <div className="rounded-2xl border border-emerald-500/20 bg-emerald-400/5 p-6">
-            <p className={`text-sm ${mutedText}`}>
-              Monthly savings
+          <div className="bg-[var(--accent-soft)] p-5">
+            <p className="text-xs text-[var(--accent)]">Monthly savings</p>
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[var(--accent)]">
+              {formatUsd(totals.savings)}
             </p>
-
-            <h2 className="mt-3 text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-              {formatCurrency(report.totals.savings)}
-            </h2>
+          </div>
+          <div className="bg-[var(--surface)] p-5">
+            <p className="text-xs text-[var(--muted)]">Reduction</p>
+            <p className="mt-2 font-mono text-2xl font-semibold tabular-nums">
+              {totals.savingsPercentage.toFixed(1)}%
+            </p>
           </div>
         </section>
 
-        {/* Savings Overview */}
-        <section className={`${cardStyle} mb-10`}>
-          <h2 className="mb-6 text-xl font-semibold">
-            Savings overview
-          </h2>
-
-          <div className="grid gap-6 sm:grid-cols-2">
-            <div>
-              <p className={`text-sm ${mutedText}`}>
-                Annual savings
-              </p>
-
-              <p className="mt-2 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
-                {formatCurrency(report.totals.annualSavings)}
+        {/* Lever chart */}
+        {hasLevers && (
+          <section className="mt-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6">
+            <div className="mb-5">
+              <h2 className="text-base font-semibold">Savings by lever</h2>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Applied sequentially so caching and batch savings are never double-counted on replaced models.
               </p>
             </div>
+            <LeverChart
+              data={{
+                downgradeSavings: totals.downgradeSavings ?? 0,
+                cachingSavings: totals.cachingSavings ?? 0,
+                batchSavings: totals.batchSavings ?? 0,
+                routingSavings: totals.routingSavings ?? 0,
+              }}
+            />
+          </section>
+        )}
 
-            <div>
-              <p className={`text-sm ${mutedText}`}>
-                Estimated reduction
-              </p>
+        {/* Per-workload breakdown */}
+        <section className="mt-10">
+          <h2 className="text-lg font-semibold">Workload breakdown</h2>
 
-              <p className="mt-2 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
-                {report.totals.savingsPercentage.toFixed(1)}%
-              </p>
-            </div>
-          </div>
-        </section>
+          <div className="mt-4 space-y-4">
+            {workloads.map((item, idx) => {
+              const current = item.levers?.baselineCost ?? item.result.currentCost;
+              const optimized =
+                item.levers?.selfServeOptimizedCost ?? item.result.optimizedCost;
+              const savings =
+                item.levers?.totalSelfServeSavings ?? item.result.savings;
 
-        {/* Workload Breakdown */}
-        <section>
-          <div className="mb-6">
-            <p className="text-sm font-semibold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-              Detailed analysis
-            </p>
-
-            <h2 className="mt-3 text-2xl font-bold">
-              Workload breakdown
-            </h2>
-          </div>
-
-          <div className="space-y-6">
-            {report.workloads.map((item, index) => (
-              <article key={index} className={cardStyle}>
-                <div className="mb-6">
-                  <p className="mb-3 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                    WORKLOAD {index + 1}
-                  </p>
-
-                  <h3 className="text-xl font-semibold">
-                    {item.workload.model}
-                  </h3>
-
-                  <p className={`mt-1 text-sm ${mutedText}`}>
-                    {item.workload.provider}
-                  </p>
-
-                  <p className="mt-4 text-sm leading-7 text-zinc-700 dark:text-zinc-300">
-                    Task: {item.workload.task}
-                  </p>
-
-                  <p className={`mt-1 text-sm ${mutedText}`}>
-                    Quality: {item.workload.quality}
-                  </p>
-                </div>
-
-                <div className="mb-6 grid gap-5 border-t border-zinc-200 pt-5 dark:border-white/10 sm:grid-cols-3">
-                  <div>
-                    <p className={`text-sm ${mutedText}`}>
-                      Current cost
-                    </p>
-
-                    <p className="mt-2 font-semibold">
-                      {formatCurrency(item.result.currentCost)}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className={`text-sm ${mutedText}`}>
-                      Optimized cost
-                    </p>
-
-                    <p className="mt-2 font-semibold">
-                      {formatCurrency(item.result.optimizedCost)}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className={`text-sm ${mutedText}`}>
-                      Monthly savings
-                    </p>
-
-                    <p className="mt-2 font-semibold text-emerald-600 dark:text-emerald-400">
-                      {formatCurrency(item.result.savings)}
-                    </p>
-                  </div>
-                </div>
-
-                {item.recommendations.length > 0 && (
-                  <div className="border-t border-zinc-200 pt-5 dark:border-white/10">
-                    <h4 className="mb-4 font-semibold">
-                      Recommended alternatives
-                    </h4>
-
-                    <div className="space-y-3">
-                      {item.recommendations.map(
-                        (recommendation, recommendationIndex) => (
-                          <div
-                            key={recommendationIndex}
-                            className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-white/5 dark:bg-[#18181b]"
-                          >
-                            <p className="font-semibold">
-                              {recommendation.model}
-                            </p>
-
-                            <p className={`mt-1 text-sm ${mutedText}`}>
-                              {recommendation.provider}
-                            </p>
-
-                            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm">
-                              <span>
-                                Estimated monthly cost:{" "}
-                                <strong>
-                                  {formatCurrency(
-                                    recommendation.estimatedMonthlyCost
-                                  )}
-                                </strong>
-                              </span>
-
-                              <span className="text-emerald-600 dark:text-emerald-400">
-                                Potential savings:{" "}
-                                <strong>
-                                  {formatCurrency(
-                                    recommendation.monthlySavings
-                                  )}
-                                </strong>
-                              </span>
-
-                              <span>
-                                Savings percentage:{" "}
-                                <strong>
-                                  {recommendation.savingsPercentage.toFixed(1)}%
-                                </strong>
-                              </span>
-                            </div>
-
-                            <p className={`mt-4 text-xs leading-6 ${mutedText}`}>
-                              {recommendation.qualityNote}
-                            </p>
-
-                            <p className={`mt-2 text-xs ${mutedText}`}>
-                              Pricing source: {recommendation.source}
-                            </p>
-                          </div>
-                        )
-                      )}
+              return (
+                <article
+                  key={idx}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
+                    <div>
+                      <p className="font-mono text-xs text-[var(--muted)]">
+                        Line {idx + 1} · {item.workload.provider}
+                      </p>
+                      <h3 className="mt-1 text-lg font-semibold">
+                        {item.workload.model}
+                      </h3>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        {item.workload.task} ·{" "}
+                        {formatQualityLabel(item.workload.quality)} ·{" "}
+                        {Number(item.workload.requests).toLocaleString()} req/mo
+                      </p>
+                    </div>
+                    <div className="text-right font-mono tabular-nums">
+                      <p className="text-xs text-[var(--muted)]">
+                        {formatUsd(current)} → {formatUsd(optimized)}
+                      </p>
+                      <p className="mt-1 text-lg font-semibold text-[var(--accent)]">
+                        Save {formatUsd(savings)}/mo
+                      </p>
                     </div>
                   </div>
-                )}
-              </article>
-            ))}
+
+                  {item.levers?.reason && (
+                    <p className="mt-4 text-sm leading-6 text-[var(--foreground)]">
+                      {item.levers.reason}
+                    </p>
+                  )}
+
+                  {item.recommendations.length > 0 && (
+                    <div className="mt-5 overflow-x-auto">
+                      <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-[var(--border)] text-[var(--muted)]">
+                            <th className="py-2 pr-4 font-medium">Option</th>
+                            <th className="py-2 pr-4 font-medium">Tier</th>
+                            <th className="py-2 pr-4 text-right font-medium">Est. monthly</th>
+                            <th className="py-2 pr-4 text-right font-medium">Savings</th>
+                            <th className="py-2 font-medium">Trade-off</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {item.recommendations.slice(0, 3).map((rec) => (
+                            <tr
+                              key={rec.model}
+                              className="border-b border-[var(--border)] last:border-0"
+                            >
+                              <td className="py-3 pr-4">
+                                <div className="font-medium text-[var(--foreground)]">
+                                  {rec.model}
+                                </div>
+                                <a
+                                  href={rec.source}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[var(--muted)] hover:underline"
+                                >
+                                  {rec.provider} <ExternalLink size={10} />
+                                </a>
+                              </td>
+                              <td className="py-3 pr-4 text-[var(--muted)]">
+                                {rec.tier ?? "Verified tier"}
+                              </td>
+                              <td className="py-3 pr-4 text-right font-mono tabular-nums">
+                                {formatUsd(rec.estimatedMonthlyCost)}
+                              </td>
+                              <td className="py-3 pr-4 text-right font-mono font-medium tabular-nums text-[var(--accent)]">
+                                {formatUsd(rec.monthlySavings)}
+                              </td>
+                              <td className="py-3 text-[var(--muted)]">
+                                {rec.tradeOff ?? rec.qualityNote}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         </section>
 
-        {/* Footer */}
-        <footer className="mt-16 border-t border-zinc-200 pt-8 text-center text-sm text-zinc-500 dark:border-white/5 dark:text-zinc-500">
-          <p>
-            © 2026 TokenTally. Built for smarter AI spending.
-          </p>
-
-          <p className="mt-2">
-            Estimates are based on the workload details provided.
-          </p>
-        </footer>
-      </div>
-    </main>
-  );
-}
-
-export default function SharedReportPage() {
-  return (
-    <Suspense
-      fallback={
-        <main className="flex min-h-screen items-center justify-center bg-white text-zinc-500 dark:bg-[#09090b] dark:text-zinc-400">
-          Loading shared report...
-        </main>
-      }
-    >
-      <SharedReportContent />
-    </Suspense>
+        {/* Growth loop CTA */}
+        <section className="mt-12 flex flex-col items-start justify-between gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-6 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-base font-semibold">
+              Curious what your own LLM bill could look like?
+            </h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              Free, deterministic audit across six providers. No account required.
+            </p>
+          </div>
+          <Link
+            href="/analyze"
+            className="inline-flex shrink-0 items-center gap-2 rounded-md bg-[var(--foreground)] px-5 py-2.5 text-sm font-medium text-[var(--background)] transition hover:opacity-90"
+          >
+            Audit my workload <ArrowRight size={15} />
+          </Link>
+        </section>
+      </main>
+    </div>
   );
 }

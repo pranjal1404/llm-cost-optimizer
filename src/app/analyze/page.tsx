@@ -1,43 +1,30 @@
-
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
-  ArrowLeft,
-  Plus,
-  Trash2,
-  Sparkles,
+  AlertTriangle,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
   Loader2,
-  Settings2,
+  Plus,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
-import { pricing } from "@/lib/pricing";
+import SiteHeader from "@/components/SiteHeader";
+import { pricing, PROVIDERS, type ProviderName } from "@/lib/pricing";
+import {
+  CANONICAL_TASKS,
+  QUALITY_OPTIONS,
+} from "@/lib/modelSuitability";
 
-const providers = [
-  "OpenAI",
-  "Anthropic",
-  "Google Gemini",
-  "Mistral",
-  "DeepSeek",
-  "Together AI",
-];
-
-const taskTypes = [
-  "Chat / Conversation",
-  "Code Generation",
-  "Summarization",
-  "Classification",
-  "Data Extraction",
-  "Other",
-];
-
-type Provider = (typeof providers)[number];
 type Mode = "basic" | "advanced";
 
 type Workload = {
   id: number;
   mode: Mode;
+  name: string;
   provider: string;
   model: string;
   requests: string;
@@ -52,7 +39,14 @@ type Workload = {
   cacheStorageHours: string;
   cacheStorageTokens: string;
   peakPercent: string;
+  inferredFields: string[];
 };
+
+const STORAGE_KEY = "tokentally-workloads";
+const DESCRIPTION_KEY = "tokentally-intake-description";
+
+const EXAMPLE_PROMPT =
+  "We run a customer support bot on GPT-5.2, about 40k chats a month with a long repeated system prompt, plus a nightly job on Claude Sonnet that classifies 200k support tickets.";
 
 function getModelsForProvider(provider: string): string[] {
   return Object.entries(pricing)
@@ -63,8 +57,9 @@ function getModelsForProvider(provider: string): string[] {
 const createWorkload = (id: number): Workload => ({
   id,
   mode: "basic",
+  name: "",
   provider: "OpenAI",
-  model: getModelsForProvider("OpenAI")[0] || "",
+  model: getModelsForProvider("OpenAI")[0] || "gpt-5.2",
   requests: "",
   inputTokens: "",
   outputTokens: "",
@@ -77,434 +72,434 @@ const createWorkload = (id: number): Workload => ({
   cacheStorageHours: "0",
   cacheStorageTokens: "0",
   peakPercent: "0",
+  inferredFields: [],
 });
+
+const FIELD_LABELS: Record<string, string> = {
+  provider: "Provider",
+  model: "Model",
+  requests: "Monthly requests",
+  inputTokens: "Input tokens",
+  outputTokens: "Output tokens",
+  task: "Task type",
+  quality: "Quality bar",
+  cache: "Repeated prefix %",
+  batch: "Batch-eligible %",
+  cacheWritePercent: "Cache write %",
+  cacheDuration: "Cache duration",
+  cacheStorageHours: "Storage hours",
+  cacheStorageTokens: "Storage tokens",
+  peakPercent: "Peak-hour %",
+};
 
 export default function AnalyzePage() {
   const router = useRouter();
 
-  const [workloads, setWorkloads] = useState<Workload[]>([
-    createWorkload(1),
-  ]);
+  const [workloads, setWorkloads] = useState<Workload[]>([createWorkload(1)]);
+  const [hydrated, setHydrated] = useState(false);
 
   const [description, setDescription] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [reviewBanner, setReviewBanner] = useState(false);
+  const [formError, setFormError] = useState("");
 
-  function updateWorkload(
+  // Restore saved form state across page reloads.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setWorkloads(
+              parsed.map((item: Partial<Workload>, idx: number) => ({
+                ...createWorkload(idx + 1),
+                ...item,
+                inferredFields: Array.isArray(item.inferredFields)
+                  ? item.inferredFields
+                  : [],
+              }))
+            );
+          }
+        }
+        const savedDesc = localStorage.getItem(DESCRIPTION_KEY);
+        if (savedDesc) setDescription(savedDesc);
+      } catch {
+        // Ignore corrupt localStorage and start fresh
+      } finally {
+        setHydrated(true);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // Persist every workload change automatically across reloads.
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(workloads));
+    } catch {
+      // Storage quota exceeded or unavailable
+    }
+  }, [workloads, hydrated]);
+
+  // Persist plain-English intake draft across reloads.
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(DESCRIPTION_KEY, description);
+    } catch {
+      // Storage unavailable
+    }
+  }, [description, hydrated]);
+
+  function clearForm() {
+    setWorkloads([createWorkload(1)]);
+    setDescription("");
+    setAiError("");
+    setFormError("");
+    setReviewBanner(false);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(DESCRIPTION_KEY);
+    } catch {
+      // Storage unavailable
+    }
+  }
+
+  function updateWorkload<K extends keyof Workload>(
     id: number,
-    field: keyof Workload,
-    value: string
+    field: K,
+    value: Workload[K]
   ) {
+    setFormError("");
     setWorkloads((previous) =>
-      previous.map((workload) =>
-        workload.id === id
-          ? { ...workload, [field]: value }
-          : workload
-      )
+      previous.map((w) => {
+        if (w.id !== id) return w;
+        const remainingInferred = w.inferredFields.filter((f) => f !== field);
+        return { ...w, [field]: value, inferredFields: remainingInferred };
+      })
     );
   }
 
-  function changeMode(id: number, mode: Mode) {
-    setWorkloads((previous) =>
-      previous.map((workload) =>
-        workload.id === id
-          ? { ...workload, mode }
-          : workload
-      )
-    );
-  }
-
-  function changeProvider(id: number, provider: Provider) {
+  function changeProvider(id: number, provider: ProviderName) {
     const models = getModelsForProvider(provider);
-
     setWorkloads((previous) =>
-      previous.map((workload) =>
-        workload.id === id
-          ? {
-              ...workload,
-              provider,
-              model: models[0] || "",
-              cacheWritePercent: "0",
-              cacheDuration: "5m",
-              cacheStorageHours: "0",
-              cacheStorageTokens: "0",
-              peakPercent: "0",
-            }
-          : workload
-      )
+      previous.map((w) => {
+        if (w.id !== id) return w;
+        return {
+          ...w,
+          provider,
+          model: models[0] || "",
+          cacheWritePercent: "0",
+          cacheDuration: "5m",
+          cacheStorageHours: "0",
+          cacheStorageTokens: "0",
+          peakPercent: "0",
+          inferredFields: w.inferredFields.filter(
+            (f) => f !== "provider" && f !== "model"
+          ),
+        };
+      })
+    );
+  }
+
+  function changeModel(id: number, model: string) {
+    const rate = pricing[model];
+    setWorkloads((previous) =>
+      previous.map((w) => {
+        if (w.id !== id) return w;
+        return {
+          ...w,
+          model,
+          cache: rate?.supportsCaching ? w.cache : "0",
+          batch: rate?.supportsBatch ? w.batch : "0",
+          cacheWritePercent:
+            rate?.cacheWrite5m !== undefined && rate?.cacheWrite1h !== undefined
+              ? w.cacheWritePercent
+              : "0",
+          cacheStorageHours:
+            rate?.cacheStoragePerMillionTokensPerHour !== undefined
+              ? w.cacheStorageHours
+              : "0",
+          cacheStorageTokens:
+            rate?.cacheStoragePerMillionTokensPerHour !== undefined
+              ? w.cacheStorageTokens
+              : "0",
+          peakPercent: rate?.peak !== undefined ? w.peakPercent : "0",
+          inferredFields: w.inferredFields.filter((f) => f !== "model"),
+        };
+      })
     );
   }
 
   function addWorkload() {
-    setWorkloads((previous) => [
-      ...previous,
-      createWorkload(Date.now()),
-    ]);
+    setWorkloads((prev) => {
+      const nextId = prev.length > 0 ? Math.max(...prev.map((w) => w.id)) + 1 : 1;
+      return [...prev, createWorkload(nextId)];
+    });
   }
 
   function removeWorkload(id: number) {
-    setWorkloads((previous) =>
-      previous.filter((workload) => workload.id !== id)
-    );
+    setWorkloads((prev) => (prev.length > 1 ? prev.filter((w) => w.id !== id) : prev));
   }
 
-  async function handleAIIntake() {
+  function loadExampleWorkloads() {
+    setFormError("");
     setAiError("");
+    setReviewBanner(false);
+    setWorkloads([
+      {
+        ...createWorkload(1),
+        name: "Support chatbot",
+        provider: "OpenAI",
+        model: "gpt-5.2",
+        requests: "40000",
+        inputTokens: "2400",
+        outputTokens: "450",
+        task: "Chat / Conversation",
+        quality: "Standard",
+        cache: "60",
+        batch: "0",
+        inferredFields: [],
+      },
+      {
+        ...createWorkload(2),
+        name: "Nightly ticket tagging",
+        provider: "Anthropic",
+        model: "claude-sonnet-4-6",
+        requests: "200000",
+        inputTokens: "800",
+        outputTokens: "120",
+        task: "Classification / Extraction",
+        quality: "Basic",
+        cache: "0",
+        batch: "100",
+        inferredFields: [],
+      },
+    ]);
+  }
+
+  async function handleExtract() {
+    setAiError("");
+    setReviewBanner(false);
 
     if (description.trim().length < 10) {
-      setAiError(
-        "Please describe your workload in at least 10 characters."
-      );
+      setAiError("Write at least a sentence (10+ characters) describing your workload.");
       return;
     }
 
     setAiLoading(true);
-
     try {
       const response = await fetch("/api/intake", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ description }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: description.trim() }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          result.details || result.error || "AI extraction failed."
+      const payload = await response.json();
+      if (!response.ok || !payload.success) {
+        setAiError(
+          payload.error ||
+          "Could not extract workloads automatically. Please edit the manual form below."
         );
+        return;
       }
 
-      if (!result.data?.workloads?.length) {
-        throw new Error(
-          "No workloads were extracted. Please try again."
-        );
-      }
+      const extracted = payload.data.workloads as Array<{
+        provider: string;
+        model: string;
+        requests: number;
+        inputTokens: number;
+        outputTokens: number;
+        task: string;
+        quality: "low" | "medium" | "high";
+        cache: number;
+        batch: number;
+        cacheWritePercent?: number;
+        cacheDuration?: "5m" | "1h";
+        cacheStorageHours?: number;
+        cacheStorageTokens?: number;
+        peakPercent?: number;
+        inferredFields?: string[];
+      }>;
 
-      const extractedWorkloads: Workload[] =
-        result.data.workloads.map(
-          (
-            item: {
-              provider: string;
-              model: string;
-              requests: number;
-              inputTokens: number;
-              outputTokens: number;
-              task: string;
-              quality: string;
-              cache: number;
-              batch: number;
-              cacheWritePercent?: number;
-              cacheDuration?: "5m" | "1h";
-              cacheStorageHours?: number;
-              cacheStorageTokens?: number;
-              peakPercent?: number;
-            },
-            index: number
-          ) => {
-            const cacheWritePercent =
-              item.cacheWritePercent ?? 0;
-            const cacheStorageHours =
-              item.cacheStorageHours ?? 0;
-            const cacheStorageTokens =
-              item.cacheStorageTokens ?? 0;
-            const peakPercent = item.peakPercent ?? 0;
+      const qualityMap = {
+        low: "Basic",
+        medium: "Standard",
+        high: "High",
+      };
 
-            const hasAdvancedValues =
-              cacheWritePercent > 0 ||
-              cacheStorageHours > 0 ||
-              cacheStorageTokens > 0 ||
-              peakPercent > 0;
+      const mapped: Workload[] = extracted.map((item, idx) => {
+        const hasAdvanced =
+          (item.cacheWritePercent ?? 0) > 0 ||
+          (item.cacheStorageHours ?? 0) > 0 ||
+          (item.cacheStorageTokens ?? 0) > 0 ||
+          (item.peakPercent ?? 0) > 0;
 
-            return {
-              id: Date.now() + index,
-              mode: hasAdvancedValues ? "advanced" : "basic",
-              provider: item.provider,
-              model: item.model,
-              requests: String(item.requests),
-              inputTokens: String(item.inputTokens),
-              outputTokens: String(item.outputTokens),
-              task: item.task,
-              quality:
-                item.quality === "low"
-                  ? "Basic"
-                  : item.quality === "high"
-                    ? "High"
-                    : "Standard",
-              cache: String(item.cache),
-              batch: String(item.batch),
-              cacheWritePercent: String(cacheWritePercent),
-              cacheDuration: item.cacheDuration ?? "5m",
-              cacheStorageHours: String(cacheStorageHours),
-              cacheStorageTokens: String(cacheStorageTokens),
-              peakPercent: String(peakPercent),
-            };
-          }
-        );
+        return {
+          id: idx + 1,
+          mode: hasAdvanced ? "advanced" : "basic",
+          name: item.task,
+          provider: item.provider,
+          model: item.model,
+          requests: String(item.requests),
+          inputTokens: String(item.inputTokens),
+          outputTokens: String(item.outputTokens),
+          task: item.task,
+          quality: qualityMap[item.quality] ?? "Standard",
+          cache: String(item.cache ?? 0),
+          batch: String(item.batch ?? 0),
+          cacheWritePercent: String(item.cacheWritePercent ?? 0),
+          cacheDuration: item.cacheDuration ?? "5m",
+          cacheStorageHours: String(item.cacheStorageHours ?? 0),
+          cacheStorageTokens: String(item.cacheStorageTokens ?? 0),
+          peakPercent: String(item.peakPercent ?? 0),
+          inferredFields: item.inferredFields ?? [],
+        };
+      });
 
-      setWorkloads(extractedWorkloads);
-      setAiError("");
-      setDescription("");
-    } catch (error) {
+      setWorkloads(mapped);
+      setReviewBanner(true);
+    } catch {
       setAiError(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong during AI extraction."
+        "Network error reaching the AI extractor. Please fill out the manual form below."
       );
     } finally {
       setAiLoading(false);
     }
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    setFormError("");
 
-    if (workloads.length === 0) {
-      alert("Please add at least one workload.");
-      return;
-    }
+    for (let i = 0; i < workloads.length; i++) {
+      const w = workloads[i];
+      const req = Number(w.requests);
+      const inp = Number(w.inputTokens);
+      const out = Number(w.outputTokens);
+      const cache = Number(w.cache);
+      const batch = Number(w.batch);
 
-    const workloadsForCalculation = workloads.map((workload) => {
-      const modelPricing = pricing[workload.model];
-
-      if (workload.mode === "basic" || !modelPricing) {
-        return {
-          ...workload,
-          cacheWritePercent: "0",
-          cacheDuration: "5m" as const,
-          cacheStorageHours: "0",
-          cacheStorageTokens: "0",
-          peakPercent: "0",
-        };
-      }
-
-      return {
-        ...workload,
-        cacheWritePercent:
-          modelPricing.cacheWrite5m !== undefined &&
-          modelPricing.cacheWrite1h !== undefined
-            ? workload.cacheWritePercent
-            : "0",
-
-        cacheStorageHours:
-          modelPricing.cacheStoragePerMillionTokensPerHour !==
-          undefined
-            ? workload.cacheStorageHours
-            : "0",
-
-        cacheStorageTokens:
-          modelPricing.cacheStoragePerMillionTokensPerHour !==
-          undefined
-            ? workload.cacheStorageTokens
-            : "0",
-
-        peakPercent:
-          modelPricing.peak !== undefined
-            ? workload.peakPercent
-            : "0",
-      };
-    });
-
-    for (let index = 0; index < workloads.length; index++) {
-      const workload = workloads[index];
-      const calculationWorkload = workloadsForCalculation[index];
-
-      const validModels = getModelsForProvider(workload.provider);
-      const modelPricing = pricing[workload.model];
-
-      if (!validModels.includes(workload.model) || !modelPricing) {
-        alert(
-          `Please select a valid model for ${workload.provider}.`
-        );
+      if (!w.model || !pricing[w.model]) {
+        setFormError(`Line ${i + 1}: please choose a valid model.`);
         return;
       }
-
-      const requiredNumbers = [
-        workload.requests,
-        workload.inputTokens,
-        workload.outputTokens,
-        workload.cache,
-        workload.batch,
-      ].map(Number);
-
-      if (
-        requiredNumbers.some(
-          (value) => !Number.isFinite(value) || value < 0
-        )
-      ) {
-        alert("Please enter valid non-negative numbers.");
+      if (!w.requests.trim() || !Number.isInteger(req) || req <= 0) {
+        setFormError(`Line ${i + 1}: monthly requests must be a positive whole number.`);
         return;
       }
-
-      if (
-        Number(workload.requests) <= 0 ||
-        Number(workload.cache) > 100 ||
-        Number(workload.batch) > 100
-      ) {
-        alert(
-          "Requests must be greater than zero. Percentages cannot exceed 100."
-        );
+      if (!w.inputTokens.trim() || !Number.isInteger(inp) || inp < 0) {
+        setFormError(`Line ${i + 1}: input tokens must be a whole number (0 or higher).`);
         return;
       }
-
-      if (
-        !Number.isInteger(Number(workload.requests)) ||
-        !Number.isInteger(Number(workload.inputTokens)) ||
-        !Number.isInteger(Number(workload.outputTokens))
-      ) {
-        alert("Requests and token counts must be whole numbers.");
+      if (!w.outputTokens.trim() || !Number.isInteger(out) || out < 0) {
+        setFormError(`Line ${i + 1}: output tokens must be a whole number (0 or higher).`);
         return;
       }
-
-      if (workload.mode === "advanced") {
-        const advancedNumbers = [
-          calculationWorkload.cacheWritePercent,
-          calculationWorkload.cacheStorageHours,
-          calculationWorkload.cacheStorageTokens,
-          calculationWorkload.peakPercent,
-        ].map(Number);
-
-        if (
-          advancedNumbers.some(
-            (value) => !Number.isFinite(value) || value < 0
-          )
-        ) {
-          alert(
-            "Please enter valid non-negative advanced pricing values."
-          );
-          return;
-        }
-
-        if (
-          Number(calculationWorkload.cacheWritePercent) > 100 ||
-          Number(calculationWorkload.peakPercent) > 100
-        ) {
-          alert("Advanced pricing percentages cannot exceed 100.");
-          return;
-        }
-
-        if (
-          Number(workload.cache) +
-            Number(calculationWorkload.cacheWritePercent) >
-          100
-        ) {
-          alert(
-            "Repeated prompt cache and cache-write percentages cannot add up to more than 100%."
-          );
-          return;
-        }
-
-        if (
-          !Number.isInteger(
-            Number(calculationWorkload.cacheStorageTokens)
-          )
-        ) {
-          alert("Cache storage tokens must be a whole number.");
-          return;
-        }
-
-        if (
-          (Number(calculationWorkload.cacheStorageHours) === 0 &&
-            Number(calculationWorkload.cacheStorageTokens) > 0) ||
-          (Number(calculationWorkload.cacheStorageHours) > 0 &&
-            Number(calculationWorkload.cacheStorageTokens) === 0)
-        ) {
-          alert(
-            "Please enter both cache storage tokens and storage hours."
-          );
-          return;
-        }
+      if (cache < 0 || cache > 100 || batch < 0 || batch > 100) {
+        setFormError(`Line ${i + 1}: cache and batch percentages must be between 0 and 100.`);
+        return;
       }
     }
 
-    localStorage.setItem(
-      "tokentally-workloads",
-      JSON.stringify(workloadsForCalculation)
-    );
-
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(workloads));
     router.push("/analyze/result");
   }
 
   const inputClass =
-    "mt-2 w-full rounded-lg border border-zinc-200 bg-white px-3 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-400 dark:border-white/10 dark:bg-[#18181b] dark:text-white dark:placeholder:text-zinc-600";
-
-  const labelClass =
-    "text-sm font-medium text-zinc-700 dark:text-zinc-300";
+    "mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus:border-[var(--foreground)]";
+  const inferredClass =
+    "border-amber-500/70 bg-amber-500/5 dark:border-amber-400/60";
 
   return (
-    <main className="min-h-screen bg-zinc-50 px-5 py-8 text-zinc-950 transition-colors dark:bg-[#09090b] dark:text-white md:px-10">
-      <div className="mx-auto max-w-5xl">
-        <Link
-          href="/"
-          className="mb-10 inline-flex items-center gap-2 text-sm text-zinc-500 transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
-        >
-          <ArrowLeft size={16} />
-          Back to home
-        </Link>
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader active="analyze" />
 
-        <div className="mb-10">
-          <div className="mb-4 flex items-center gap-2 text-sm font-medium text-emerald-600 dark:text-emerald-400">
-            <Sparkles size={16} />
-            TOKEN TALLY ANALYZER
+      <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-10 sm:px-6 sm:py-14">
+        <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-6">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-wider text-[var(--muted)]">
+              Step 1 of 2 · Workload inputs
+            </p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+              Describe your LLM traffic
+            </h1>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              Paste a plain-English summary or enter lines directly. Drafts autosave in your browser across reloads.
+            </p>
           </div>
-
-          <h1 className="text-3xl font-bold md:text-5xl">
-            Understand your AI workload.
-          </h1>
-
-          <p className="mt-4 max-w-2xl leading-7 text-zinc-600 dark:text-zinc-400">
-            Describe your AI usage in plain English or manually add your
-            providers, models, and monthly usage.
-          </p>
-        </div>
-
-        {/* AI WORKLOAD INTAKE */}
-        <section className="mb-8 rounded-2xl border border-emerald-400/30 bg-white p-5 shadow-sm dark:border-emerald-400/20 dark:bg-[#111114] dark:shadow-none md:p-8">
-          <div className="mb-4 flex items-center gap-2">
-            <Sparkles className="text-emerald-600 dark:text-emerald-400" size={20} />
-            <h2 className="text-xl font-semibold">
-              Describe your AI workload
-            </h2>
-          </div>
-
-          <p className="mb-4 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-            Tell us which models you use, how many requests you process,
-            and your average token usage. Gemini will convert your
-            description into editable workload entries.
-          </p>
-
-          <textarea
-            rows={5}
-            maxLength={4000}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="Example: We process 100,000 monthly customer support requests using GPT-4.1 mini. Each request uses 2,000 input tokens and 400 output tokens. Around 60% share a repeated prompt prefix, and 30% are batch eligible. We need medium quality."
-            className="w-full resize-y rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm leading-6 text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-emerald-400 dark:border-white/10 dark:bg-[#18181b] dark:text-white dark:placeholder:text-zinc-600"
-          />
-
-          <div className="mt-3 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <span className="text-xs text-zinc-500">
-              {description.length}/4000 characters
-            </span>
-
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleAIIntake}
-              disabled={aiLoading || description.trim().length < 10}
-              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-6 py-3 text-sm font-semibold text-black transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={clearForm}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--muted)] transition hover:border-[var(--foreground)]/40 hover:text-[var(--foreground)]"
+            >
+              Clear form
+            </button>
+            <button
+              type="button"
+              onClick={loadExampleWorkloads}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--foreground)] transition hover:border-[var(--foreground)]/40"
+            >
+              Load example workload
+            </button>
+          </div>
+        </header>
+
+        {/* Plain-English AI Intake */}
+        <section className="mb-10 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Sparkles size={15} className="text-[var(--accent)]" />
+                Plain-English intake (optional)
+              </h2>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                We extract editable fields for your review before running any cost math. Hard-capped at $5/day in API usage.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDescription(EXAMPLE_PROMPT)}
+              className="shrink-0 text-xs font-medium text-[var(--accent)] hover:underline"
+            >
+              Try sample text
+            </button>
+          </div>
+
+          <label htmlFor="intake-text" className="sr-only">
+            Describe your LLM workload in plain English
+          </label>
+          <textarea
+            id="intake-text"
+            rows={3}
+            maxLength={4000}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={EXAMPLE_PROMPT}
+            className="mt-4 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--background)] p-3 text-sm leading-6 text-[var(--foreground)] outline-none transition focus:border-[var(--foreground)]"
+          />
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="font-mono text-xs text-[var(--muted)] tabular-nums">
+              {description.length} / 4,000 chars
+            </span>
+            <button
+              type="button"
+              onClick={handleExtract}
+              disabled={aiLoading}
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-2 text-xs font-semibold text-[var(--foreground)] transition hover:border-[var(--foreground)]/40 disabled:opacity-60"
             >
               {aiLoading ? (
                 <>
-                  <Loader2 size={17} className="animate-spin" />
-                  Extracting workload...
+                  <Loader2 size={14} className="animate-spin" />
+                  Extracting fields…
                 </>
               ) : (
-                <>
-                  <Sparkles size={17} />
-                  Generate with AI
-                </>
+                "Extract into form"
               )}
             </button>
           </div>
@@ -512,478 +507,492 @@ export default function AnalyzePage() {
           {aiError && (
             <div
               role="alert"
-              className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300"
+              className="mt-4 flex items-start gap-2.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-5 text-[var(--foreground)]"
             >
-              {aiError}
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>{aiError}</span>
             </div>
           )}
 
-          <p className="mt-4 text-xs text-zinc-500">
-            AI-generated values may need correction. Review every field
-            before continuing. You can also use manual entry below.
-          </p>
+          {reviewBanner && (
+            <div
+              role="status"
+              className="mt-4 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3 text-xs leading-5 text-[var(--foreground)]"
+            >
+              <strong>Review before calculating:</strong> Fields outlined in amber were inferred by the extractor. Edit anything that looks off, then click Calculate cost breakdown.
+            </div>
+          )}
         </section>
 
-        <div className="mb-6 flex items-center gap-3">
-          <div className="h-px flex-1 bg-zinc-200 dark:bg-white/10" />
-          <span className="text-xs font-medium uppercase tracking-wider text-zinc-500">
-            Or enter workloads manually
-          </span>
-          <div className="h-px flex-1 bg-zinc-200 dark:bg-white/10" />
-        </div>
+        {/* Manual editable workload form */}
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {workloads.map((workload, index) => {
+            const models = getModelsForProvider(workload.provider);
+            const rate = pricing[workload.model];
+            const isInferred = (field: string) =>
+              workload.inferredFields.includes(field);
+            const hasAdvancedFeatures =
+              rate?.cacheWrite5m !== undefined ||
+              rate?.cacheStoragePerMillionTokensPerHour !== undefined ||
+              rate?.peak !== undefined;
 
-        <form onSubmit={handleSubmit}>
-          <div className="space-y-6">
-            {workloads.map((workload, index) => {
-              const availableModels = getModelsForProvider(
-                workload.provider
-              );
+            return (
+              <fieldset
+                key={workload.id}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6"
+              >
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <legend className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                      Line {index + 1}
+                    </legend>
+                    <input
+                      type="text"
+                      aria-label={`Label for workload line ${index + 1}`}
+                      value={workload.name}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "name", e.target.value)
+                      }
+                      placeholder="Label (e.g. Support bot)"
+                      className="rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-medium text-[var(--foreground)] placeholder:text-[var(--muted)]/70 hover:border-[var(--border)] focus:border-[var(--border)] focus:outline-none"
+                    />
+                  </div>
 
-              const modelPricing = pricing[workload.model];
+                  <div className="flex items-center gap-3">
+                    {workload.inferredFields.length > 0 && (
+                      <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        {workload.inferredFields.length} inferred
+                      </span>
+                    )}
+                    {workloads.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeWorkload(workload.id)}
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-[var(--muted)] transition hover:bg-red-500/10 hover:text-red-600"
+                        aria-label={`Remove workload line ${index + 1}`}
+                      >
+                        <Trash2 size={13} />
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-              const supportsCacheWrites =
-                modelPricing?.cacheWrite5m !== undefined &&
-                modelPricing?.cacheWrite1h !== undefined;
+                {workload.inferredFields.length > 0 && (
+                  <p className="mb-4 text-xs text-amber-700 dark:text-amber-300">
+                    Inferred from text:{" "}
+                    {workload.inferredFields
+                      .map((f) => FIELD_LABELS[f] ?? f)
+                      .join(", ")}
+                    . Editing a field clears its inferred flag.
+                  </p>
+                )}
 
-              const supportsCacheStorage =
-                modelPricing?.cacheStoragePerMillionTokensPerHour !==
-                undefined;
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={`provider-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Provider {isInferred("provider") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <select
+                      id={`provider-${workload.id}`}
+                      value={workload.provider}
+                      onChange={(e) =>
+                        changeProvider(workload.id, e.target.value as ProviderName)
+                      }
+                      className={`${inputClass} ${isInferred("provider") ? inferredClass : ""}`}
+                    >
+                      {PROVIDERS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              const supportsPeakPricing =
-                modelPricing?.peak !== undefined;
+                  <div>
+                    <label
+                      htmlFor={`model-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Model {isInferred("model") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <select
+                      id={`model-${workload.id}`}
+                      value={workload.model}
+                      onChange={(e) => changeModel(workload.id, e.target.value)}
+                      className={`${inputClass} font-mono text-xs ${isInferred("model") ? inferredClass : ""}`}
+                    >
+                      {models.map((m) => {
+                        const info = pricing[m];
+                        return (
+                          <option key={m} value={m}>
+                            {m} (${info.input}/${info.output} per 1M)
+                            {info.modelStatus === "deprecated" ? " — legacy" : ""}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                </div>
 
-              const hasAdvancedPricing =
-                supportsCacheWrites ||
-                supportsCacheStorage ||
-                supportsPeakPricing;
+                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor={`requests-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Requests / month {isInferred("requests") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <input
+                      id={`requests-${workload.id}`}
+                      type="number"
+                      min={1}
+                      step={1}
+                      required
+                      value={workload.requests}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "requests", e.target.value)
+                      }
+                      placeholder="40000"
+                      className={`${inputClass} font-mono tabular-nums ${isInferred("requests") ? inferredClass : ""}`}
+                    />
+                  </div>
 
-              return (
-                <section
-                  key={workload.id}
-                  className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#111114] dark:shadow-none md:p-8"
-                >
-                  <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                    <div>
-                      <h2 className="text-lg font-semibold">
-                        Workload {index + 1}
-                      </h2>
-                      <p className="mt-1 text-xs text-zinc-500">
-                        Configure your provider and usage
-                      </p>
-                    </div>
+                  <div>
+                    <label
+                      htmlFor={`input-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Avg input tokens {isInferred("inputTokens") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <input
+                      id={`input-${workload.id}`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      required
+                      value={workload.inputTokens}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "inputTokens", e.target.value)
+                      }
+                      placeholder="2000"
+                      className={`${inputClass} font-mono tabular-nums ${isInferred("inputTokens") ? inferredClass : ""}`}
+                    />
+                  </div>
 
-                    <div className="flex items-center gap-3">
-                      <div className="flex rounded-xl border border-zinc-200 bg-zinc-100 p-1 dark:border-white/10 dark:bg-[#18181b]">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            changeMode(workload.id, "basic")
-                          }
-                          aria-pressed={workload.mode === "basic"}
-                          className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                            workload.mode === "basic"
-                              ? "bg-emerald-400 text-black"
-                              : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
-                          }`}
-                        >
-                          Basic
-                        </button>
+                  <div>
+                    <label
+                      htmlFor={`output-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Avg output tokens {isInferred("outputTokens") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <input
+                      id={`output-${workload.id}`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      required
+                      value={workload.outputTokens}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "outputTokens", e.target.value)
+                      }
+                      placeholder="450"
+                      className={`${inputClass} font-mono tabular-nums ${isInferred("outputTokens") ? inferredClass : ""}`}
+                    />
+                  </div>
+                </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            changeMode(workload.id, "advanced")
-                          }
-                          aria-pressed={workload.mode === "advanced"}
-                          className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                            workload.mode === "advanced"
-                              ? "bg-emerald-400 text-black"
-                              : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
-                          }`}
-                        >
-                          Advanced
-                        </button>
-                      </div>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={`task-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Task type {isInferred("task") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <select
+                      id={`task-${workload.id}`}
+                      value={workload.task}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "task", e.target.value)
+                      }
+                      className={`${inputClass} ${isInferred("task") ? inferredClass : ""}`}
+                    >
+                      {CANONICAL_TASKS.map((task) => (
+                        <option key={task} value={task}>
+                          {task}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                      {workloads.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeWorkload(workload.id)}
-                          className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400"
-                          aria-label="Remove workload"
-                        >
-                          <Trash2 size={18} />
-                        </button>
+                  <div>
+                    <label
+                      htmlFor={`quality-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Quality requirement {isInferred("quality") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <select
+                      id={`quality-${workload.id}`}
+                      value={workload.quality}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "quality", e.target.value)
+                      }
+                      className={`${inputClass} ${isInferred("quality") ? inferredClass : ""}`}
+                    >
+                      {QUALITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={`cache-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Repeated prefix % (caching) {isInferred("cache") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <input
+                      id={`cache-${workload.id}`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={workload.cache}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "cache", e.target.value)
+                      }
+                      className={`${inputClass} font-mono tabular-nums ${isInferred("cache") ? inferredClass : ""}`}
+                    />
+                    <span className="mt-1 block text-[11px] text-[var(--muted)]">
+                      {rate?.supportsCaching
+                        ? "Share of input tokens that repeat (system prompt, shared docs)."
+                        : "Current model does not discount cached inputs (still tested on alternatives)."}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`batch-${workload.id}`}
+                      className="block text-xs font-medium text-[var(--foreground)]"
+                    >
+                      Can wait up to 24h % (batch) {isInferred("batch") && <span className="text-amber-600">· inferred</span>}
+                    </label>
+                    <input
+                      id={`batch-${workload.id}`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={workload.batch}
+                      onChange={(e) =>
+                        updateWorkload(workload.id, "batch", e.target.value)
+                      }
+                      className={`${inputClass} font-mono tabular-nums ${isInferred("batch") ? inferredClass : ""}`}
+                    />
+                    <span className="mt-1 block text-[11px] text-[var(--muted)]">
+                      {rate?.supportsBatch
+                        ? "Share of traffic eligible for async 24-hour batch pricing."
+                        : "Current model lacks batch API discount (still tested on alternatives)."}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Provider-specific advanced pricing options */}
+                {hasAdvancedFeatures && (
+                  <div className="mt-5 border-t border-[var(--border)] pt-4">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateWorkload(
+                          workload.id,
+                          "mode",
+                          workload.mode === "advanced" ? "basic" : "advanced"
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--foreground)]"
+                    >
+                      {workload.mode === "advanced" ? (
+                        <ChevronUp size={14} />
+                      ) : (
+                        <ChevronDown size={14} />
                       )}
-                    </div>
-                  </div>
+                      Provider-specific pricing options (optional)
+                    </button>
 
-                  <div className="grid gap-6 md:grid-cols-2">
-                    <label className={labelClass}>
-                      AI Provider
-                      <select
-                        className={inputClass}
-                        value={workload.provider}
-                        onChange={(event) =>
-                          changeProvider(
-                            workload.id,
-                            event.target.value as Provider
-                          )
-                        }
-                      >
-                        {providers.map((provider) => (
-                          <option key={provider} value={provider}>
-                            {provider}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className={labelClass}>
-                      AI Model
-                      <select
-                        required
-                        className={inputClass}
-                        value={workload.model}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "model",
-                            event.target.value
-                          )
-                        }
-                      >
-                        {availableModels.map((model) => (
-                          <option key={model} value={model}>
-                            {model}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className={labelClass}>
-                      Monthly requests
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        step="1"
-                        className={inputClass}
-                        placeholder="e.g. 100000"
-                        value={workload.requests}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "requests",
-                            event.target.value
-                          )
-                        }
-                      />
-                    </label>
-
-                    <label className={labelClass}>
-                      Average input tokens per request
-                      <input
-                        required
-                        type="number"
-                        min="0"
-                        step="1"
-                        className={inputClass}
-                        placeholder="e.g. 1500"
-                        value={workload.inputTokens}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "inputTokens",
-                            event.target.value
-                          )
-                        }
-                      />
-                    </label>
-
-                    <label className={labelClass}>
-                      Average output tokens per request
-                      <input
-                        required
-                        type="number"
-                        min="0"
-                        step="1"
-                        className={inputClass}
-                        placeholder="e.g. 500"
-                        value={workload.outputTokens}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "outputTokens",
-                            event.target.value
-                          )
-                        }
-                      />
-                    </label>
-
-                    <label className={labelClass}>
-                      Task type
-                      <select
-                        className={inputClass}
-                        value={workload.task}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "task",
-                            event.target.value
-                          )
-                        }
-                      >
-                        {taskTypes.map((task) => (
-                          <option key={task}>{task}</option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className={labelClass}>
-                      Quality requirement
-                      <select
-                        className={inputClass}
-                        value={workload.quality}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "quality",
-                            event.target.value
-                          )
-                        }
-                      >
-                        <option>Basic</option>
-                        <option>Standard</option>
-                        <option>High</option>
-                      </select>
-                    </label>
-
-                    <label className={labelClass}>
-                      Repeated prompt prefix / cache hits (%)
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="any"
-                        className={inputClass}
-                        value={workload.cache}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "cache",
-                            event.target.value
-                          )
-                        }
-                      />
-                      <span className="mt-1 block text-xs text-zinc-500">
-                        Percentage of input tokens expected to be served
-                        from cached prompts.
-                      </span>
-                    </label>
-
-                    <label className={labelClass}>
-                      Batch-eligible requests (%)
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="any"
-                        className={inputClass}
-                        value={workload.batch}
-                        onChange={(event) =>
-                          updateWorkload(
-                            workload.id,
-                            "batch",
-                            event.target.value
-                          )
-                        }
-                      />
-                      <span className="mt-1 block text-xs text-zinc-500">
-                        Percentage of usage that can tolerate batch
-                        processing.
-                      </span>
-                    </label>
-                  </div>
-
-                  {/* ADVANCED PRICING OPTIONS */}
-                  {workload.mode === "advanced" &&
-                    hasAdvancedPricing && (
-                      <div className="mt-8 border-t border-zinc-200 pt-6 dark:border-white/10">
-                        <div className="mb-5">
-                          <h3 className="flex items-center gap-2 font-semibold">
-                            <Settings2
-                              size={17}
-                              className="text-emerald-600 dark:text-emerald-400"
-                            />
-                            Advanced pricing options
-                          </h3>
-                          <p className="mt-1 text-xs leading-5 text-zinc-500">
-                            These settings are specific to the selected
-                            provider and model. Leave them at zero if they
-                            do not apply to your workload.
-                          </p>
-                        </div>
-
-                        <div className="grid gap-6 md:grid-cols-2">
-                          {supportsCacheWrites && (
-                            <>
-                              <label className={labelClass}>
-                                Cache-write tokens (%)
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  step="any"
-                                  className={inputClass}
-                                  value={workload.cacheWritePercent}
-                                  onChange={(event) =>
-                                    updateWorkload(
-                                      workload.id,
-                                      "cacheWritePercent",
-                                      event.target.value
-                                    )
-                                  }
-                                />
-                                <span className="mt-1 block text-xs text-zinc-500">
-                                  Percentage of input tokens written to
-                                  the prompt cache instead of read from it.
-                                </span>
+                    {workload.mode === "advanced" && (
+                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        {rate?.cacheWrite5m !== undefined && (
+                          <>
+                            <div>
+                              <label
+                                htmlFor={`cache-write-${workload.id}`}
+                                className="block text-xs font-medium"
+                              >
+                                New cache write %
                               </label>
-
-                              <label className={labelClass}>
-                                Cache-write duration
-                                <select
-                                  className={inputClass}
-                                  value={workload.cacheDuration}
-                                  onChange={(event) =>
-                                    updateWorkload(
-                                      workload.id,
-                                      "cacheDuration",
-                                      event.target.value
-                                    )
-                                  }
-                                >
-                                  <option value="5m">
-                                    5-minute cache
-                                  </option>
-                                  <option value="1h">
-                                    1-hour cache
-                                  </option>
-                                </select>
-                                <span className="mt-1 block text-xs text-zinc-500">
-                                  Longer cache duration may have a
-                                  different write price.
-                                </span>
-                              </label>
-                            </>
-                          )}
-
-                          {supportsCacheStorage && (
-                            <>
-                              <label className={labelClass}>
-                                Cache storage tokens
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  className={inputClass}
-                                  placeholder="e.g. 2000000"
-                                  value={workload.cacheStorageTokens}
-                                  onChange={(event) =>
-                                    updateWorkload(
-                                      workload.id,
-                                      "cacheStorageTokens",
-                                      event.target.value
-                                    )
-                                  }
-                                />
-                                <span className="mt-1 block text-xs text-zinc-500">
-                                  Number of tokens kept in cache storage.
-                                </span>
-                              </label>
-
-                              <label className={labelClass}>
-                                Cache storage duration (hours)
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="any"
-                                  className={inputClass}
-                                  placeholder="e.g. 10"
-                                  value={workload.cacheStorageHours}
-                                  onChange={(event) =>
-                                    updateWorkload(
-                                      workload.id,
-                                      "cacheStorageHours",
-                                      event.target.value
-                                    )
-                                  }
-                                />
-                                <span className="mt-1 block text-xs text-zinc-500">
-                                  How long the cached tokens are stored.
-                                </span>
-                              </label>
-                            </>
-                          )}
-
-                          {supportsPeakPricing && (
-                            <label className={labelClass}>
-                              Peak-hour usage (%)
                               <input
+                                id={`cache-write-${workload.id}`}
                                 type="number"
-                                min="0"
-                                max="100"
-                                step="any"
-                                className={inputClass}
-                                value={workload.peakPercent}
-                                onChange={(event) =>
+                                min={0}
+                                max={100}
+                                value={workload.cacheWritePercent}
+                                onChange={(e) =>
                                   updateWorkload(
                                     workload.id,
-                                    "peakPercent",
-                                    event.target.value
+                                    "cacheWritePercent",
+                                    e.target.value
                                   )
                                 }
+                                className={`${inputClass} font-mono tabular-nums`}
                               />
-                              <span className="mt-1 block text-xs text-zinc-500">
-                                Percentage of usage billed at peak-hour
-                                rates. Remaining usage uses standard rates.
-                              </span>
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`cache-duration-${workload.id}`}
+                                className="block text-xs font-medium"
+                              >
+                                Cache TTL
+                              </label>
+                              <select
+                                id={`cache-duration-${workload.id}`}
+                                value={workload.cacheDuration}
+                                onChange={(e) =>
+                                  updateWorkload(
+                                    workload.id,
+                                    "cacheDuration",
+                                    e.target.value as "5m" | "1h"
+                                  )
+                                }
+                                className={inputClass}
+                              >
+                                <option value="5m">5 minutes</option>
+                                <option value="1h">1 hour</option>
+                              </select>
+                            </div>
+                          </>
+                        )}
+
+                        {rate?.cacheStoragePerMillionTokensPerHour !== undefined && (
+                          <>
+                            <div>
+                              <label
+                                htmlFor={`storage-tokens-${workload.id}`}
+                                className="block text-xs font-medium"
+                              >
+                                Cached storage tokens
+                              </label>
+                              <input
+                                id={`storage-tokens-${workload.id}`}
+                                type="number"
+                                min={0}
+                                value={workload.cacheStorageTokens}
+                                onChange={(e) =>
+                                  updateWorkload(
+                                    workload.id,
+                                    "cacheStorageTokens",
+                                    e.target.value
+                                  )
+                                }
+                                className={`${inputClass} font-mono tabular-nums`}
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`storage-hours-${workload.id}`}
+                                className="block text-xs font-medium"
+                              >
+                                Storage duration (hours)
+                              </label>
+                              <input
+                                id={`storage-hours-${workload.id}`}
+                                type="number"
+                                min={0}
+                                value={workload.cacheStorageHours}
+                                onChange={(e) =>
+                                  updateWorkload(
+                                    workload.id,
+                                    "cacheStorageHours",
+                                    e.target.value
+                                  )
+                                }
+                                className={`${inputClass} font-mono tabular-nums`}
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        {rate?.peak !== undefined && (
+                          <div>
+                            <label
+                              htmlFor={`peak-${workload.id}`}
+                              className="block text-xs font-medium"
+                            >
+                              Peak-hour traffic % (DeepSeek UTC weekdays)
                             </label>
-                          )}
-                        </div>
+                            <input
+                              id={`peak-${workload.id}`}
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={workload.peakPercent}
+                              onChange={(e) =>
+                                updateWorkload(
+                                  workload.id,
+                                  "peakPercent",
+                                  e.target.value
+                                )
+                              }
+                              className={`${inputClass} font-mono tabular-nums`}
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
+                  </div>
+                )}
+              </fieldset>
+            );
+          })}
 
-                  {workload.mode === "advanced" &&
-                    !hasAdvancedPricing && (
-                      <p className="mt-6 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs text-zinc-600 dark:border-white/10 dark:bg-[#18181b] dark:text-zinc-400">
-                        This model does not currently have additional
-                        provider-specific advanced pricing options.
-                      </p>
-                    )}
-                </section>
-              );
-            })}
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300"
+            >
+              {formError}
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse items-stretch justify-between gap-3 pt-2 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={addWorkload}
+              className="inline-flex items-center justify-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-medium text-[var(--foreground)] transition hover:border-[var(--foreground)]/40"
+            >
+              <Plus size={15} />
+              Add workload line
+            </button>
+
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-[var(--foreground)] px-6 py-2.5 text-sm font-medium text-[var(--background)] transition hover:opacity-90"
+            >
+              Calculate cost breakdown <ArrowRight size={15} />
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={addWorkload}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 py-4 text-sm font-medium text-zinc-700 transition hover:border-emerald-500 hover:text-emerald-600 dark:border-white/20 dark:text-zinc-300 dark:hover:border-emerald-400 dark:hover:text-emerald-400"
-          >
-            <Plus size={18} />
-            Add another workload
-          </button>
-
-          <button
-            type="submit"
-            className="mt-6 w-full rounded-xl bg-emerald-400 py-4 font-semibold text-black transition hover:bg-emerald-300"
-          >
-            Save workloads and continue
-          </button>
         </form>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

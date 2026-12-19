@@ -1,285 +1,336 @@
-
 import Link from "next/link";
-import {
-  ArrowRight,
-  Brain,
-  ChartNoAxesCombined,
-  CircleDollarSign,
-  Database,
-  Gauge,
-  Layers3,
-  ShieldCheck,
-} from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
+import SiteHeader from "@/components/SiteHeader";
 
-const features = [
+const SAMPLE_LINES = [
   {
-    icon: ChartNoAxesCombined,
-    title: "Understand your AI spending",
-    description:
-      "See how much each model and workload costs, with a clear breakdown of your monthly usage.",
+    workload: "Support chatbot",
+    current: "claude-sonnet-4-6",
+    volume: "40,000 req/mo",
+    before: "$1,320",
+    after: "$294",
+    move: "Move to gpt-5.4-mini + 60% prefix cache",
   },
   {
-    icon: Brain,
-    title: "Find smarter alternatives",
-    description:
-      "Compare models by price and quality to find more affordable options for your workloads.",
+    workload: "Nightly ticket tagging",
+    current: "gpt-5.2",
+    volume: "200,000 req/mo",
+    before: "$910",
+    after: "$28",
+    move: "Move to gpt-5-nano + 100% batch API",
   },
   {
-    icon: Gauge,
-    title: "Optimize automatically",
-    description:
-      "Discover savings opportunities through caching, batch processing, and intelligent routing.",
+    workload: "Code review assistant",
+    current: "claude-opus-4-7",
+    volume: "12,000 req/mo",
+    before: "$1,140",
+    after: "$684",
+    move: "Stay frontier + cache + route 25% easy diffs",
+  },
+];
+
+const MOCKED_QUOTES = [
+  {
+    quote:
+      "We spent two months assuming caching would fix a $4k bill. Running the numbers showed switching our nightly classifier mattered 10× more.",
+    author: "Example quote (mocked)",
+    role: "Staff Engineer, Series A SaaS",
   },
   {
-    icon: ShieldCheck,
-    title: "Make informed decisions",
-    description:
-      "Get transparent calculations and understand exactly where your potential savings come from.",
+    quote:
+      "The fact that it told us not to downgrade our code-review line made me actually trust the rest of the spreadsheet.",
+    author: "Example quote (mocked)",
+    role: "CTO, Developer Tools",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Is my data stored?",
+    a: "Your workload form stays in your browser's localStorage so you don't lose work on reload. We only write a report to our database when you click Save or Email report. Public share links strictly strip your email and company name.",
+  },
+  {
+    q: "How accurate is this?",
+    a: "Every calculation is deterministic arithmetic using published per-token rates checked against official provider pricing pages (see PRICING_SOURCES.md). Real bills can still differ due to reasoning tokens, cache TTL misses, or regional surcharges — validate output quality on real prompts before switching.",
+  },
+  {
+    q: "Why don't you just use an LLM to recommend models?",
+    a: "LLMs hallucinate prices and double-count discounts. We use an LLM in exactly one place — translating plain English into editable form fields — and run all pricing math, lever ordering, and recommendations in tested TypeScript.",
+  },
+  {
+    q: "Do levers like caching and downgrading get double-counted?",
+    a: "No. Levers run sequentially: (1) model downgrade at list price, (2) prompt caching on the target model only, (3) batch pricing on what remains, (4) routing easy requests to a small model only if cheaper than the target, and (5) Meterline's optional 20% committed capacity discount.",
+  },
+  {
+    q: "What if my setup is already cheap?",
+    a: "If estimated savings are under $50/month, we say so plainly and skip the sales pitch. You can leave your email to get notified when provider list prices drop for your stack.",
   },
 ];
 
 export default function Home() {
   return (
-    <main className="min-h-screen overflow-hidden bg-white text-zinc-950 transition-colors duration-200 dark:bg-[#09090b] dark:text-white">
-      {/* Navigation */}
-      <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
-        <Link href="/" className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400 text-black">
-            <Layers3 size={21} />
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader active="home" />
+
+      <main className="flex-1">
+        {/* Hero */}
+        <section className="mx-auto max-w-6xl px-5 pb-16 pt-16 sm:px-6 sm:pt-24">
+          <div className="grid gap-12 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <p className="font-mono text-xs uppercase tracking-wider text-[var(--muted)]">
+                Free audit · 6 providers · No login required
+              </p>
+              <h1 className="mt-4 max-w-xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl">
+                Find out what you overpay on LLM APIs.
+              </h1>
+              <p className="mt-5 max-w-xl text-base leading-7 text-[var(--muted)]">
+                Compare model tiers, prompt caching, batch pricing, and easy-tier
+                routing across OpenAI, Anthropic, Gemini, Mistral, DeepSeek, and
+                Together AI.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Link
+                  href="/analyze"
+                  className="inline-flex items-center gap-2 rounded-md bg-[var(--foreground)] px-5 py-3 text-sm font-medium text-[var(--background)] transition hover:opacity-90"
+                >
+                  Run free cost audit <ArrowRight size={15} />
+                </Link>
+                <a
+                  href="#methodology"
+                  className="inline-flex items-center rounded-md border border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-sm font-medium text-[var(--foreground)] transition hover:border-[var(--foreground)]/40"
+                >
+                  How the math works
+                </a>
+              </div>
+              <p className="mt-4 text-xs text-[var(--muted)]">
+                Email is only asked after you see your numbers.
+              </p>
+            </div>
+
+            {/* Key stats sidebar */}
+            <div className="border-t border-[var(--border)] pt-6 lg:col-span-5 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
+              <dl className="grid grid-cols-2 gap-6">
+                <div>
+                  <dt className="text-xs text-[var(--muted)]">Providers tracked</dt>
+                  <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums">
+                    6
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--muted)]">Active SKUs</dt>
+                  <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums">
+                    18
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--muted)]">Levers ordered</dt>
+                  <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums">
+                    5 steps
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--muted)]">AI used for math</dt>
+                  <dd className="mt-1 font-mono text-2xl font-semibold tabular-nums">
+                    0%
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </div>
-          <span className="text-xl font-bold tracking-tight">
-            Token<span className="text-emerald-500 dark:text-emerald-400">Tally</span>
-          </span>
-        </Link>
+        </section>
 
-        <div className="hidden items-center gap-8 text-sm text-zinc-500 dark:text-zinc-400 md:flex">
-          <a href="#features" className="transition hover:text-zinc-950 dark:hover:text-white">
-            Features
-          </a>
-          <a href="#how-it-works" className="transition hover:text-zinc-950 dark:hover:text-white">
-            How it works
-          </a>
-        </div>
-      </nav>
+        {/* Illustrative audit ledger preview */}
+        <section className="mx-auto max-w-6xl px-5 pb-20 sm:px-6">
+          <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-muted)] px-5 py-3">
+              <span className="font-mono text-xs font-medium text-[var(--foreground)]">
+                Sample audit sheet · Illustrative workload
+              </span>
+              <span className="font-mono text-xs text-[var(--muted)]">
+                $3,370/mo → $1,006/mo · Save $28,368/yr
+              </span>
+            </div>
 
-      {/* Hero */}
-      <section className="relative mx-auto max-w-7xl px-6 pb-24 pt-24 text-center md:pt-32">
-        <div className="absolute left-1/2 top-10 -z-0 h-80 w-80 -translate-x-1/2 rounded-full bg-emerald-500/10 blur-[120px]" />
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-xs text-[var(--muted)]">
+                    <th className="px-5 py-3 font-medium">Workload</th>
+                    <th className="px-5 py-3 font-medium">Current model</th>
+                    <th className="px-5 py-3 font-medium">Recommended change</th>
+                    <th className="px-5 py-3 text-right font-medium">Today</th>
+                    <th className="px-5 py-3 text-right font-medium">After</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SAMPLE_LINES.map((row) => (
+                    <tr
+                      key={row.workload}
+                      className="border-b border-[var(--border)] last:border-0"
+                    >
+                      <td className="px-5 py-3.5">
+                        <div className="font-medium text-[var(--foreground)]">
+                          {row.workload}
+                        </div>
+                        <div className="font-mono text-xs text-[var(--muted)]">
+                          {row.volume}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-[var(--muted)]">
+                        {row.current}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-[var(--foreground)]">
+                        {row.move}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[var(--muted)]">
+                        {row.before}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono font-semibold tabular-nums text-[var(--accent)]">
+                        {row.after}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
-        <div className="relative">
-          <h1 className="mx-auto max-w-4xl text-5xl font-bold leading-tight tracking-tight md:text-7xl">
-            Your AI costs are growing.
-            <span className="block text-emerald-500 dark:text-emerald-400">
-              They don&apos;t have to.
+        {/* Methodology / Order of levers */}
+        <section
+          id="methodology"
+          className="border-y border-[var(--border)] bg-[var(--surface-muted)] py-20"
+        >
+          <div className="mx-auto max-w-6xl px-5 sm:px-6">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs uppercase tracking-wider text-[var(--muted)]">
+                Why engineers trust the output
+              </p>
+              <h2 className="mt-3 text-3xl font-semibold tracking-tight">
+                Strict lever ordering so savings never double-count.
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
+                Most calculators multiply caching discounts on top of models you
+                shouldn&apos;t be running in the first place. TokenTally applies each
+                lever strictly to the remaining balance from the step before it.
+              </p>
+            </div>
+
+            <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              {[
+                ["01", "Downgrade", "Compare list price against the cheapest model meeting your task quality bar."],
+                ["02", "Prompt cache", "Apply real cache read, write, and storage rates on the target model only."],
+                ["03", "Batch pricing", "Discount only the share of requests that can wait up to 24 hours."],
+                ["04", "Routing", "Shift easy traffic to a small model with stated per-task split ratios."],
+                ["05", "Meterline (-20%)", "Optional committed-capacity discount shown separately on top."],
+              ].map(([step, title, desc]) => (
+                <li
+                  key={step}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5"
+                >
+                  <span className="font-mono text-xs text-[var(--accent)]">
+                    {step}
+                  </span>
+                  <h3 className="mt-3 text-sm font-semibold">{title}</h3>
+                  <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
+                    {desc}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Mocked social proof */}
+        <section className="mx-auto max-w-6xl px-5 py-20 sm:px-6">
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-semibold tracking-tight">
+              What teams check before switching
+            </h2>
+            <span className="rounded border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 font-mono text-[11px] text-[var(--muted)]">
+              Placeholder quotes · Mocked for preview
             </span>
-          </h1>
+          </div>
 
-          <p className="mx-auto mt-7 max-w-2xl text-base leading-8 text-zinc-600 dark:text-zinc-400 md:text-lg">
-            Understand your LLM spending, discover cheaper model alternatives,
-            and uncover optimization opportunities — all in one place.
-          </p>
+          <div className="grid gap-6 md:grid-cols-2">
+            {MOCKED_QUOTES.map((item, idx) => (
+              <blockquote
+                key={idx}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6"
+              >
+                <p className="text-sm leading-7 text-[var(--foreground)]">
+                  &ldquo;{item.quote}&rdquo;
+                </p>
+                <footer className="mt-4 text-xs text-[var(--muted)]">
+                  <strong className="font-medium text-[var(--foreground)]">
+                    {item.author}
+                  </strong>{" "}
+                  · {item.role}
+                </footer>
+              </blockquote>
+            ))}
+          </div>
+        </section>
 
-          <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+        {/* FAQ */}
+        <section
+          id="faq"
+          className="border-t border-[var(--border)] bg-[var(--surface)] py-20"
+        >
+          <div className="mx-auto max-w-3xl px-5 sm:px-6">
+            <h2 className="text-2xl font-semibold tracking-tight">
+              Frequently asked questions
+            </h2>
+            <dl className="mt-8 divide-y divide-[var(--border)] border-y border-[var(--border)]">
+              {FAQS.map((item) => (
+                <div key={item.q} className="py-5">
+                  <dt className="text-sm font-semibold text-[var(--foreground)]">
+                    {item.q}
+                  </dt>
+                  <dd className="mt-2 text-sm leading-6 text-[var(--muted)]">
+                    {item.a}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* Final CTA */}
+        <section className="mx-auto max-w-6xl px-5 py-20 sm:px-6">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] p-8 md:flex-row md:items-center">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Run your own numbers in two minutes.
+              </h2>
+              <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-[var(--muted)]">
+                <li className="inline-flex items-center gap-1.5">
+                  <Check size={13} className="text-[var(--accent)]" /> Plain-English intake or manual form
+                </li>
+                <li className="inline-flex items-center gap-1.5">
+                  <Check size={13} className="text-[var(--accent)]" /> Shareable link with PII stripped
+                </li>
+                <li className="inline-flex items-center gap-1.5">
+                  <Check size={13} className="text-[var(--accent)]" /> Zero login wall
+                </li>
+              </ul>
+            </div>
             <Link
               href="/analyze"
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-400 px-7 py-4 font-semibold text-black transition hover:-translate-y-1 hover:bg-emerald-300 sm:w-auto"
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-[var(--foreground)] px-6 py-3 text-sm font-medium text-[var(--background)] transition hover:opacity-90"
             >
-              Analyze my AI costs <ArrowRight size={18} />
+              Open calculator <ArrowRight size={15} />
             </Link>
-
-            <a
-              href="#features"
-              className="rounded-full border border-zinc-300 px-7 py-4 text-sm font-medium text-zinc-700 transition hover:border-zinc-500 hover:text-zinc-950 dark:border-white/10 dark:text-zinc-300 dark:hover:border-white/30 dark:hover:text-white"
-            >
-              Explore features
-            </a>
           </div>
+        </section>
+      </main>
 
-          <p className="mt-5 text-xs text-zinc-500 dark:text-zinc-500">
-            No credit card required · Transparent cost calculations
-          </p>
-        </div>
-      </section>
-
-      {/* Dashboard preview */}
-      <section className="mx-auto max-w-5xl px-6 pb-28">
-        <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 shadow-2xl shadow-emerald-950/5 dark:border-white/10 dark:bg-[#111114] dark:shadow-emerald-950/20 md:p-8">
-          <div className="mb-7 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-semibold">Cost overview</p>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-500">
-                Example dashboard preview
-              </p>
-            </div>
-            <span className="rounded-full border border-emerald-500/20 bg-emerald-400/10 px-3 py-1.5 text-xs text-emerald-600 dark:text-emerald-300">
-              Preview
-            </span>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/5 dark:bg-[#18181b]">
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                Current monthly spend
-              </p>
-              <p className="mt-3 text-3xl font-bold">$2,450</p>
-              <p className="mt-2 text-xs text-zinc-500">
-                Illustrative example
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/5 dark:bg-[#18181b]">
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                Optimized monthly spend
-              </p>
-              <p className="mt-3 text-3xl font-bold">$1,620</p>
-              <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
-                Illustrative example
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-400/5 p-5">
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Potential monthly savings
-              </p>
-              <p className="mt-3 text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-                $830
-              </p>
-              <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
-                33.9% potential reduction
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/5 dark:bg-[#18181b]">
-            <div className="mb-5 flex items-center gap-2">
-              <CircleDollarSign size={18} className="text-emerald-500 dark:text-emerald-400" />
-              <p className="text-sm font-semibold">Where savings come from</p>
-            </div>
-
-            {[
-              ["Model optimization", "45%"],
-              ["Prompt caching", "30%"],
-              ["Batch processing", "25%"],
-            ].map(([name, value]) => (
-              <div key={name} className="mb-4 last:mb-0">
-                <div className="mb-2 flex justify-between text-xs">
-                  <span className="text-zinc-500 dark:text-zinc-400">{name}</span>
-                  <span className="text-zinc-900 dark:text-white">{value}</span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                  <div
-                    className="h-full rounded-full bg-emerald-400"
-                    style={{ width: value }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Features */}
-      <section
-        id="features"
-        className="border-t border-zinc-200 bg-zinc-50 py-24 dark:border-white/5 dark:bg-[#0d0d10]"
-      >
-        <div className="mx-auto max-w-7xl px-6">
-          <div className="max-w-2xl">
-            <p className="text-sm font-semibold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-              What TokenTally does
-            </p>
-            <h2 className="mt-4 text-3xl font-bold md:text-5xl">
-              Spend smarter. Build better.
-            </h2>
-            <p className="mt-5 leading-7 text-zinc-600 dark:text-zinc-400">
-              Get a clearer picture of your AI infrastructure costs and make
-              optimization decisions with confidence.
-            </p>
-          </div>
-
-          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {features.map((feature) => {
-              const Icon = feature.icon;
-
-              return (
-                <div
-                  key={feature.title}
-                  className="rounded-2xl border border-zinc-200 bg-white p-6 transition hover:-translate-y-1 hover:border-emerald-400/50 dark:border-white/10 dark:bg-[#141417] dark:hover:border-emerald-400/30"
-                >
-                  <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-600 dark:text-emerald-400">
-                    <Icon size={22} />
-                  </div>
-                  <h3 className="text-lg font-semibold">{feature.title}</h3>
-                  <p className="mt-3 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-                    {feature.description}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section className="bg-white py-24 dark:bg-[#09090b]" id="how-it-works">
-        <div className="mx-auto max-w-7xl px-6 text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
-            Simple process
-          </p>
-          <h2 className="mt-4 text-3xl font-bold md:text-5xl">
-            From usage to savings in three steps.
-          </h2>
-
-          <div className="mt-14 grid gap-8 text-left md:grid-cols-3">
-            {[
-              ["01", "Describe your workload", "Enter your AI providers, models, and usage patterns."],
-              ["02", "Analyze your spending", "TokenTally evaluates pricing and optimization opportunities."],
-              ["03", "Discover your savings", "Compare your current spending with potential optimized costs."],
-            ].map(([number, title, description]) => (
-              <div
-                key={number}
-                className="border-t border-zinc-200 pt-6 dark:border-white/10"
-              >
-                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                  {number}
-                </span>
-                <h3 className="mt-4 text-xl font-semibold">{title}</h3>
-                <p className="mt-3 text-sm leading-7 text-zinc-600 dark:text-zinc-400">
-                  {description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Final CTA */}
-      <section className="bg-white px-6 pb-24 dark:bg-[#09090b]">
-        <div className="mx-auto max-w-5xl rounded-3xl border border-emerald-500/20 bg-emerald-400/5 px-6 py-16 text-center md:px-16">
-          <Database className="mx-auto text-emerald-600 dark:text-emerald-400" size={32} />
-          <h2 className="mt-6 text-3xl font-bold md:text-5xl">
-            Take control of your AI costs.
-          </h2>
-          <p className="mx-auto mt-5 max-w-xl leading-7 text-zinc-600 dark:text-zinc-400">
-            Start with your existing workloads and find out where your AI
-            infrastructure could become more efficient.
-          </p>
-          <Link
-            href="/analyze"
-            className="mt-8 inline-flex items-center gap-2 rounded-full bg-emerald-400 px-7 py-4 font-semibold text-black transition hover:bg-emerald-300"
-          >
-            Start optimizing <ArrowRight size={18} />
-          </Link>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-zinc-200 bg-white py-8 dark:border-white/5 dark:bg-[#09090b]">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-sm text-zinc-500 md:flex-row">
-          <p>© 2026 TokenTally. Built for smarter AI spending.</p>
-          <p>Know what your AI costs. Discover what you could save.</p>
+      <footer className="border-t border-[var(--border)] py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-5 text-xs text-[var(--muted)] sm:flex-row sm:items-center sm:px-6">
+          <p>© 2026 TokenTally — a free tool by Meterline.</p>
+          <p>All pricing sourced from official provider documentation.</p>
         </div>
       </footer>
-    </main>
+    </div>
   );
 }
