@@ -1,18 +1,38 @@
-
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { createHash, randomBytes } from "crypto";
 import clientPromise from "@/lib/mongodb";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { isValidBrowserId } from "@/lib/security";
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params;
-    const { browserId } = await request.json();
+    const ip = getClientIp(request);
+    const rate = checkRateLimit("share-link", ip, 10, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many share link requests. Please wait a moment." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
+      );
+    }
 
-    // Validate report ID
+    const { id } = await params;
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+
+    const browserId = body.browserId;
+
     if (!ObjectId.isValid(id)) {
       return NextResponse.json(
         { success: false, message: "Invalid report ID." },
@@ -20,12 +40,7 @@ export async function POST(
       );
     }
 
-    // Validate browser identifier
-    if (
-      !browserId ||
-      typeof browserId !== "string" ||
-      !/^[a-f0-9-]{36}$/i.test(browserId)
-    ) {
+    if (!isValidBrowserId(browserId)) {
       return NextResponse.json(
         { success: false, message: "Invalid browser identifier." },
         { status: 400 }
@@ -35,23 +50,14 @@ export async function POST(
     const client = await clientPromise;
     const database = client.db("llm_cost_optimizer");
 
-    // Generate a secure random share token
     const shareToken = randomBytes(32).toString("hex");
-
-    // Store only the SHA-256 hash
     const shareTokenHash = createHash("sha256")
       .update(shareToken)
       .digest("hex");
 
-    // Update only the report owned by this browser
     const result = await database.collection("reports").updateOne(
-      {
-        _id: new ObjectId(id),
-        browserId,
-      },
-      {
-        $set: { shareTokenHash },
-      }
+      { _id: new ObjectId(id), browserId },
+      { $set: { shareTokenHash } }
     );
 
     if (result.matchedCount === 0) {
@@ -61,7 +67,6 @@ export async function POST(
       );
     }
 
-    // Generate the public share URL
     const baseUrl = new URL(request.url).origin;
     const shareUrl = `${baseUrl}/shared/${shareToken}`;
 

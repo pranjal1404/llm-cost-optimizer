@@ -1,16 +1,16 @@
-
 import { NextResponse } from "next/server";
 import { createHash } from "crypto";
 import clientPromise from "@/lib/mongodb";
+import { isValidShareToken } from "@/lib/security";
 
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ token: string }> }
 ) {
   try {
     const { token } = await params;
 
-    if (!/^[a-f0-9]{64}$/.test(token)) {
+    if (!isValidShareToken(token)) {
       return NextResponse.json(
         { success: false, message: "Invalid share link." },
         { status: 400 }
@@ -24,9 +24,17 @@ export async function GET(
     const client = await clientPromise;
     const database = client.db("llm_cost_optimizer");
 
-    const report = await database.collection("reports").findOne({
-      shareTokenHash,
-    });
+    // Explicit projection guarantees PII (email, company, browserId) is never returned publicly.
+    const report = await database.collection("reports").findOne(
+      { shareTokenHash },
+      {
+        projection: {
+          workloads: 1,
+          totals: 1,
+          createdAt: 1,
+        },
+      }
+    );
 
     if (!report) {
       return NextResponse.json(

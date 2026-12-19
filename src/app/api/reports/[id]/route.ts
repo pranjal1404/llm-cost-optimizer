@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
+import { isValidBrowserId } from "@/lib/security";
 
 export async function GET(
   request: Request,
@@ -19,7 +20,7 @@ export async function GET(
       );
     }
 
-    if (!browserId || !/^[a-f0-9-]{36}$/i.test(browserId)) {
+    if (!isValidBrowserId(browserId)) {
       return NextResponse.json(
         { success: false, message: "Invalid browser identifier." },
         { status: 400 }
@@ -66,7 +67,16 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const { browserId } = await request.json();
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+    const browserId = body.browserId;
 
     if (!ObjectId.isValid(id)) {
       return NextResponse.json(
@@ -75,11 +85,7 @@ export async function DELETE(
       );
     }
 
-    if (
-      !browserId ||
-      typeof browserId !== "string" ||
-      !/^[a-f0-9-]{36}$/i.test(browserId)
-    ) {
+    if (!isValidBrowserId(browserId)) {
       return NextResponse.json(
         { success: false, message: "Invalid browser identifier." },
         { status: 400 }

@@ -1,30 +1,28 @@
-
 import { NextResponse } from "next/server";
 import { randomBytes, createHash } from "crypto";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import {
+  aggregateTotals,
   calculateCost,
-  Workload,
+  calculateLeverBreakdown,
   CostResult,
+  LeverBreakdown,
+  Workload,
 } from "@/lib/costEngine";
 import {
   getRecommendations,
   ModelRecommendation,
 } from "@/lib/recommendations";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { isValidBrowserId, sanitizeWorkloadInput } from "@/lib/security";
 
 type ReportWorkloadResult = {
   workload: Workload;
   result: CostResult;
+  levers: LeverBreakdown;
   recommendations: ModelRecommendation[];
 };
-
-function isValidBrowserId(browserId: unknown): browserId is string {
-  return (
-    typeof browserId === "string" &&
-    /^[a-f0-9-]{36}$/i.test(browserId)
-  );
-}
 
 // GET: Retrieve saved reports for this browser.
 export async function GET(request: Request) {
@@ -76,23 +74,40 @@ export async function GET(request: Request) {
   }
 }
 
-// POST: Save a new report.
+// POST: Save a new report (no email required; PII never stored on public report).
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const ip = getClientIp(request);
+    const rate = checkRateLimit("reports-create", ip, 20, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { success: false, message: "Too many reports created recently. Please wait a moment." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } }
+      );
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
 
     if (
       !Array.isArray(body.workloads) ||
-      body.workloads.length === 0
+      body.workloads.length === 0 ||
+      body.workloads.length > 20
     ) {
       return NextResponse.json(
-        { success: false, message: "No valid workloads provided." },
+        { success: false, message: "Provide between 1 and 20 valid workloads." },
         { status: 400 }
       );
     }
 
     const browserId = body.browserId;
-
     if (!isValidBrowserId(browserId)) {
       return NextResponse.json(
         { success: false, message: "Invalid browser identifier." },
@@ -101,50 +116,28 @@ export async function POST(request: Request) {
     }
 
     let results: ReportWorkloadResult[];
-
     try {
-      results = body.workloads.map((item: unknown) => {
-        const workload = item as Workload;
-
+      results = body.workloads.map((item: unknown, idx: number) => {
+        const workload = sanitizeWorkloadInput(item, idx + 1);
         const result = calculateCost(workload);
+        const levers = calculateLeverBreakdown(workload);
         const recommendations = getRecommendations(workload, 3);
-
-        return {
-          workload,
-          result,
-          recommendations,
-        };
+        return { workload, result, levers, recommendations };
       });
     } catch (error) {
       return NextResponse.json(
         {
           success: false,
           message:
-            error instanceof Error
-              ? error.message
-              : "Invalid workload data.",
+            error instanceof Error ? error.message : "Invalid workload data.",
         },
         { status: 400 }
       );
     }
 
-    const totalCurrentCost = results.reduce(
-      (total, item) => total + item.result.currentCost,
-      0
-    );
-
-    const totalOptimizedCost = results.reduce(
-      (total, item) => total + item.result.optimizedCost,
-      0
-    );
-
-    const totalSavings = results.reduce(
-      (total, item) => total + item.result.savings,
-      0
-    );
+    const totals = aggregateTotals(results.map((r) => r.levers));
 
     const shareToken = randomBytes(32).toString("hex");
-
     const shareTokenHash = createHash("sha256")
       .update(shareToken)
       .digest("hex");
@@ -152,16 +145,7 @@ export async function POST(request: Request) {
     const report = {
       browserId,
       workloads: results,
-      totals: {
-        currentCost: totalCurrentCost,
-        optimizedCost: totalOptimizedCost,
-        savings: totalSavings,
-        annualSavings: totalSavings * 12,
-        savingsPercentage:
-          totalCurrentCost > 0
-            ? (totalSavings / totalCurrentCost) * 100
-            : 0,
-      },
+      totals,
       shareTokenHash,
       createdAt: new Date(),
     };
@@ -182,6 +166,7 @@ export async function POST(request: Request) {
         message: "Report saved successfully.",
         reportId: savedReport.insertedId.toString(),
         shareUrl,
+        shareToken,
       },
       { status: 201 }
     );
@@ -198,7 +183,15 @@ export async function POST(request: Request) {
 // DELETE: Delete a saved report belonging to this browser.
 export async function DELETE(request: Request) {
   try {
-    const body = await request.json();
+    let body: Record<string, unknown>;
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { success: false, message: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
     const { browserId, reportId } = body;
 
     if (!isValidBrowserId(browserId)) {
@@ -208,10 +201,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    if (
-      typeof reportId !== "string" ||
-      !ObjectId.isValid(reportId)
-    ) {
+    if (typeof reportId !== "string" || !ObjectId.isValid(reportId)) {
       return NextResponse.json(
         { success: false, message: "Invalid report ID." },
         { status: 400 }
