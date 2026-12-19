@@ -676,6 +676,7 @@ export default function ResultPage() {
                   <input
                     id="lead-email"
                     type="email"
+                    maxLength={254}
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}

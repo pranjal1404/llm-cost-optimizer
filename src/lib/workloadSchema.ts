@@ -31,7 +31,11 @@ export const workloadSchema = z.object({
 });
 
 export const leadSchema = z.object({
-  email: z.string().trim().email("Please enter a valid email address."),
+  email: z
+    .string()
+    .trim()
+    .max(254, "Email address is too long.")
+    .email("Please enter a valid email address."),
   company: z.string().trim().max(120).optional().default(""),
   role: z.string().trim().max(80).optional().default(""),
   monthlySpendBand: z
