@@ -44,13 +44,24 @@ flowchart LR
 - **MongoDB + Resend**: Simple document storage for nested workload lines (with separate `leads` collection for PII isolation) and low-friction transactional email delivery on a free tier.
 - **Recharts**: Accessible, responsive horizontal bar chart for lever attribution with a semantic `<dl>` fallback underneath.
 
-## Keeping LLM Cost and Latency Bounded
+## Abuse Protection, Cost Bounds & Latency Controls
 
-- **Single LLM touchpoint**: Only plain-English intake uses an LLM (`gemini-3.5-flash-lite`); cost calculation and recommendations cost $0 per run.
-- **Input/output caps**: Input clamped to 4,000 chars; `maxOutputTokens: 2048`.
-- **Per-IP rate limiting**: 10 intake requests / 10 minutes; 5 email submissions / 10 minutes; 20 report saves / 10 minutes.
-- **Hard daily spend cap**: `reserveDailyLlmBudget()` in `src/lib/rateLimit.ts` caps cumulative reserved intake spend at **$5.00/day** (`ESTIMATED_INTAKE_CALL_COST_USD = $0.01`). Once hit, `/api/intake` returns HTTP 429 with `fallbackToManual: true` so the calculator continues working without AI.
-- **Hard timeout**: `Promise.race` aborts waiting after 15 seconds and returns HTTP 504 with manual fallback messaging.
+All protection runs **server-side** before calling Gemini, MongoDB writes, or Resend. Only plain-English intake uses an LLM (`gemini-3.5-flash-lite`); cost calculation and recommendations run deterministically at **$0 per run**.
+
+| Surface | Control | Configured Limit | Why This Choice | What Happens When Hit |
+| :--- | :--- | :--- | :--- | :--- |
+| **`POST /api/intake`** *(LLM)* | Per-IP rate limit | **10 requests / 10 min** | Generous for real users refining a description 2–3 times; stops automated scraping/loops. | Returns `HTTP 429` with `Retry-After` header and `fallbackToManual: true`. UI shows an amber warning; user fills the manual form normally. |
+| **`POST /api/intake`** *(LLM)* | Max input & output length | **10–4,000 chars** input; **`maxOutputTokens: 2048`** | Covers even detailed 5–10 line descriptions while capping worst-case token cost per call to `< $0.01`. | Input outside range returns `HTTP 400` with validation error; UI enforces `maxLength={4000}` with live counter. |
+| **`POST /api/intake`** *(LLM)* | Hard daily spend cap | **$5.00 / UTC day** (`$0.01` reserved per call ≈ 500 calls/day max) | Conservative reservation is taken *before* calling Gemini so concurrent bursts cannot overshoot $5/day even if actual usage is cheaper. | `reserveDailyLlmBudget()` returns `allowed: false`; route skips Gemini completely and returns `HTTP 429` with `fallbackToManual: true`. Plain-English intake stays paused until `00:00 UTC` while the manual calculator keeps working 100%. |
+| **`POST /api/intake`** *(LLM)* | Hard request timeout | **15 seconds** (`Promise.race`) | Prevents hung provider calls from tying up serverless execution time or leaving the UI spinning. | Returns `HTTP 504` with `fallbackToManual: true` and falls back to the manual form. |
+| **`POST /api/send-report`** *(Lead form)* | Per-IP rate limit | **5 submissions / 10 min** | Prevents email-bombing a victim's inbox and protects Resend free-tier quota. | Returns `HTTP 429` with `Retry-After` header; UI displays an inline error without calling Resend or inserting into `leads`. |
+| **`POST /api/send-report`** *(Lead form)* | Max input lengths (`leadSchema`) | `email` ≤ **254** (RFC 5321), `company` ≤ **120**, `role` ≤ **80**, `monthlySpendBand` strict enum | Stops oversized DB writes, prompt/header abuse, and arbitrary enum values. | Returns `HTTP 400` with the first validation message before touching MongoDB or Resend. |
+| **`POST /api/send-report`** *(Lead form)* | Share URL & HTML escaping | Exact same-origin `/shared/<64-hex>` + `escapeHtml()` | Prevents phishing links and XSS inside transactional email HTML. | Invalid URLs are dropped cleanly (`""`); all user fields are HTML-entity escaped. |
+| **`POST /api/reports`** & **`/share`** | Rate limit + allow-list sanitizer | **20 saves / 10 min**; **10 share rotations / 10 min**; max 20 workloads; `sanitizeWorkloadInput()` | Blocks DB flooding and mass-assignment/PII smuggling into public reports. | Returns `HTTP 429` or `HTTP 400`; unexpected keys (e.g., `email`, `company`) are stripped before saving. |
+
+**Defense in depth (provider level):** Because the in-memory limiter resets across serverless cold starts, the app-level `$5.00/day` guard should be paired with a **hard monthly/daily budget alert & spending limit on the Gemini API key in Google Cloud / AI Studio** so billing cannot exceed the cap even across parallel instances.
+
+**When the daily LLM cap resets:** The UTC date key in `src/lib/rateLimit.ts` rolls over automatically at `00:00 UTC` (setting `reservedUsd = 0`, `calls = 0`). Zero manual intervention is required, and non-AI features (manual input, cost engine, results chart, saving, sharing, PDF, email) never go down.
 
 ## What I'd Change to Handle 10,000 Reports / Day
 

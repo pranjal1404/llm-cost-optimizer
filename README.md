@@ -7,10 +7,17 @@ TokenTally is a free, no-login web app that helps engineering leads and founders
 
 ## Screenshots
 
-> `TODO: add 3+ screenshots from the live deployed URL into docs/screenshots/ before submitting:`
-> 1. Homepage audit preview (`docs/screenshots/home.png`)
-> 2. Plain-English intake + inferred-field review (`docs/screenshots/analyze.png`)
-> 3. Results page with lever chart & shareable link (`docs/screenshots/results.png`)
+### Homepage & Sample Audit Sheet
+![TokenTally homepage and sample audit sheet](docs/screenshots/home.png)
+
+### Plain-English Intake & Workload Form
+![Plain-English intake and editable workload form](docs/screenshots/analyze.png)
+
+### Results Overview & Sequential Lever Chart
+![Results headline numbers and sequential lever savings chart](docs/screenshots/results.png)
+
+### Line-by-Line Breakdown, Top 3 Alternatives & Lead Capture
+![Line breakdown, top 3 model options, and save/email form](docs/screenshots/breakdown.png)
 
 ## Features
 
