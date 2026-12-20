@@ -1,6 +1,5 @@
 # Retrospective
 
-> Note: Review and personalize every answer below (especially Question 4 on how you used AI coding tools and Question 5 self-ratings) before submitting. Each section is 150–400 words.
 
 ## 1. The hardest bug I hit, and how I found it
 
@@ -28,7 +27,7 @@ I fixed this in three steps: (1) filtered deprecated SKUs out of `availableModel
 
 ## 4. How I used AI coding tools
 
-I used AI coding assistants (update with exact tools you used, e.g., Antigravity / Copilot / ChatGPT) as a pair-programming partner for scaffolding repetitive UI components, drafting initial boilerplate for API routes and Markdown documentation, generating comprehensive edge-case Vitest specs, and reviewing code for React/Next.js lint issues.
+I used Antigravity & ChatGPT as a pair-programming partner for scaffolding repetitive UI components, drafting initial boilerplate for API routes and Markdown documentation, generating comprehensive edge-case Vitest specs, and reviewing code for React/Next.js lint issues.
 
 I intentionally did **not** trust AI tools blindly with three things: (1) **official provider pricing numbers and benchmark tier claims**, which had to be checked against live provider docs and cited in `PRICING_SOURCES.md` and `MODEL_TIERS.md`; (2) **cost-engine math invariants**, which I verified by hand and locked down with strict unit tests; and (3) **customer conversations or business claims**, which can only come from real interviews.
 
@@ -36,10 +35,8 @@ One concrete mistake I caught: an AI-generated edit exported `INTAKE_SYSTEM_INST
 
 ## 5. Self-ratings (1–10)
 
-*(Adjust each score and sentence honestly to match your own assessment before submitting.)*
-
-- **Discipline:** `7/10` — Started early and delivered all core features and tests, though I had a gap day mid-week and compressed a large chunk of polish into Day 5.
-- **Code quality:** `8/10` — Strictly typed TypeScript, clean separation between pure lib helpers and Next.js routes, and 45 passing unit tests including non-double-counting and LLM validation.
-- **Design sense:** `8/10` — Rebuilt the initial generic neon SaaS template into a focused editorial financial ledger with `tabular-nums`, clear hierarchy, and accessible contrast.
-- **Problem-solving:** `8/10` — Caught and eliminated lever double-counting, PII leakage vectors on public share links, and App Router SSR constraints for dynamic OG cards.
-- **Product thinking:** `7/10` — Built honest low-savings messaging, inferred-field review, and a PII-stripped share loop aligned with Meterline's GTM funnel; real user feedback will sharpen it further.
+- **Discipline:** `7/10` — I started early on Day 1 and spread meaningful commits across the week to ship all six MVP features, tests, and documentation, though a mid-week pacing gap forced a heavier polish sprint on Day 5.
+- **Code quality:** `8/10` — The codebase uses strict TypeScript, separates pure deterministic pricing and validation modules from Next.js route handlers, and backs key invariants with 53 passing Vitest tests covering cost math, lever ordering, security, and LLM output validation.
+- **Design sense:** `8/10` — Rebuilding the early generic dark-neon template into a calm editorial financial ledger with `tabular-nums`, restrained pine accents reserved strictly for savings, and accessible contrast made the results page far easier to read and trust.
+- **Problem-solving:** `8/10` — Tracking down and eliminating sequential lever double-counting, isolating PII into a separate `leads` collection, and resolving Next.js App Router constraints for dynamic OG metadata required debugging root causes rather than patching symptoms.
+- **Product thinking:** `7/10` — Honest low-savings messaging, amber-flagged inferred fields for human review, and a PII-stripped public share loop align cleanly with Meterline's lead-generation funnel, though real customer conversations will sharpen the defaults and copy further.

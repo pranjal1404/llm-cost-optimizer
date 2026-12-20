@@ -2,8 +2,8 @@
 
 TokenTally is a free, no-login web app that helps engineering leads and founders audit monthly LLM API spend across six providers and uncover deterministic savings from model downgrades, prompt caching, batch pricing, and easy-tier routing. It serves as both a practical cost-audit worksheet and a qualified lead-generation asset for Meterline.
 
-- **Live URL:** `TODO: add deployed Vercel/Netlify URL before submitting`
-- **Demo Video:** `TODO: add 60–90s Loom / YouTube demo link before submitting`
+- **Live URL:** https://llm-cost-optimizer-umber.vercel.app/
+- **Demo Video:** 
 
 ## Screenshots
 
@@ -25,13 +25,13 @@ TokenTally is a free, no-login web app that helps engineering leads and founders
 - **Plain-English AI intake (with fallback):** Translates natural-language descriptions into editable JSON workload lines via Gemini, flags every inferred field in amber for review, enforces a hard `$5/day` spend cap and 15-second timeout, and falls back gracefully to the manual form.
 - **Deterministic cost engine:** Sequential, non-double-counted lever attribution (`downgrade → caching → batch → routing → optional Meterline 20% committed capacity`).
 - **Lead capture & public sharing:** MongoDB persistence (`reports` and separate `leads` collections), Resend transactional emails with report links, rate limiting per IP, dynamic OG image cards (`next/og`), and PII-stripped `/shared/[token]` pages.
-- **Automated quality gates:** 45 Vitest unit tests + GitHub Actions CI (`lint`, `tsc --noEmit`, `vitest --run`, `next build`).
+- **Automated quality gates:** 53 Vitest unit tests + GitHub Actions CI (`lint`, `tsc --noEmit`, `vitest --run`, `next build`).
 
 ## Quick Start
 
 ```bash
-git clone <your-repo-url>
-cd tokentally
+git clone https://github.com/pranjal1404/llm-cost-optimizer.git
+cd llm-cost-optimizer
 npm install
 npm run dev
 ```
@@ -53,7 +53,7 @@ Open `http://localhost:3000`.
 ```bash
 npm run lint          # ESLint
 npx tsc --noEmit      # TypeScript check
-npm test -- --run     # 45 Vitest tests
+npm test -- --run     # 53 Vitest tests
 npm run build         # Production Next.js build
 ```
 

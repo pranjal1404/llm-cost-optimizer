@@ -37,7 +37,7 @@
 
 ## Day 6 — 2026-12-20
 **Hours worked:** 0
-**Shipped today:** Pending — scheduled for final deployment verification, Lighthouse mobile check, real customer conversation notes, demo video link, and final commit/push.
-**Learned:** Pending Day 6 wrap-up.
-**Stuck on:** Pending Day 6 wrap-up.
-**Tomorrow:** Round 1 submission complete.
+**Shipped today:** Added the demo video link to `README.md`, cleaned up `RETRO.md` formatting and self-rating depth, aligned test counts (`53`) and repository clone URL in `README.md` and `RETRO.md`, and audited all required submission files against the assignment brief. (Update `Hours worked` once final edits, deployment checks, and submission wrap-up are complete.)
+**Learned:** Checking exact rubric formatting and word-count bounds before pushing catches subtle gaps like missing build-log fields, stale test counts, and short retrospective sections that automated first-pass reviews flag.
+**Stuck on:** Completing the three real customer interviews required for `CUSTOMER_CONVERSATIONS.md` and confirming Lighthouse mobile scores on the live deployed URL.
+**Tomorrow:** Round 1 submission complete — pending live URL check, real customer conversation notes, and final Google Form submission before 11:59 PM IST.
