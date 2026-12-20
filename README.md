@@ -3,7 +3,7 @@
 TokenTally is a free, no-login web app that helps engineering leads and founders audit monthly LLM API spend across six providers and uncover deterministic savings from model downgrades, prompt caching, batch pricing, and easy-tier routing. It serves as both a practical cost-audit worksheet and a qualified lead-generation asset for Meterline.
 
 - **Live URL:** https://llm-cost-optimizer-umber.vercel.app/
-- **Demo Video:** 
+- **Demo Video:** https://youtu.be/sScXC-zoLw8
 
 ## Screenshots
 

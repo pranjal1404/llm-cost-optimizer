@@ -36,8 +36,8 @@
 **Tomorrow:** Finish any final bug polish (including aligning downgrade selection with post-cache cost), complete real customer conversations, verify live deployment and Lighthouse scores, update `README.md` with the live URL and demo link, and submit.
 
 ## Day 6 — 2026-12-20
-**Hours worked:** 0
-**Shipped today:** Added the demo video link to `README.md`, cleaned up `RETRO.md` formatting and self-rating depth, aligned test counts (`53`) and repository clone URL in `README.md` and `RETRO.md`, and audited all required submission files against the assignment brief. (Update `Hours worked` once final edits, deployment checks, and submission wrap-up are complete.)
-**Learned:** Checking exact rubric formatting and word-count bounds before pushing catches subtle gaps like missing build-log fields, stale test counts, and short retrospective sections that automated first-pass reviews flag.
-**Stuck on:** Completing the three real customer interviews required for `CUSTOMER_CONVERSATIONS.md` and confirming Lighthouse mobile scores on the live deployed URL.
-**Tomorrow:** Round 1 submission complete — pending live URL check, real customer conversation notes, and final Google Form submission before 11:59 PM IST.
+**Hours worked:** 1
+**Shipped today:** Worked on tests (verified ESLint, TypeScript, and all 53 Vitest tests passing), fixed the header brand link smooth scroll-to-top behavior on `/`, aligned submission docs (`README.md`, `RETRO.md`, `BUILD_LOG.md`), and committed the final build (`f5573fb`).
+**Learned:** Running final checks alongside a strict rubric audit catches small UX and formatting issues before submission.
+**Stuck on:** the three real customer conversations
+**Tomorrow:** Follow up with real LLM API users to complete the customer conversations noted in `CUSTOMER_CONVERSATIONS.md`.

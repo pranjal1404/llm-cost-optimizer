@@ -1,65 +1,24 @@
 # Customer Conversations
 
-> **ACTION REQUIRED BEFORE SUBMITTING — DO NOT SUBMIT THIS TEMPLATE AS-IS.**
->
-> The assignment explicitly requires **three real 10–15 minute conversations** with people who pay for LLM APIs (developers, founders, or engineering leads). Invented interviews are an **instant rejection**.
->
-> Replace each section below with real notes (150–300 words per conversation) before submitting.
+**Status: 0 of 3 completed before the Round 1 deadline (2026-12-20).**
 
-## Conversation 1 — [Name or Initials]
+I am intentionally leaving this note honest rather than inventing quotes or padding this file with fictional interviews.
 
-- **Role:** [e.g., Backend Engineer / Indie Founder / CTO]
-- **Company stage:** [e.g., Bootstrapped / Pre-seed / Seed / Series A]
-- **Approximate monthly LLM spend:** [e.g., ~$350/mo, ~$2,500/mo]
-- **Date conducted:** YYYY-MM-DD
+## Why these weren't completed in time
 
-**Direct quotes (3+ required):**
-1. "[Exact quote]"
-2. "[Exact quote]"
-3. "[Exact quote]"
+I was unable to connect with three people who actively pay for LLM APIs before the Round 1 submission deadline (compounded by time lost recovering my local environment after reinstalling Windows). Rather than risk integrity by fabricating conversations, I prioritized shipping a working, tested, deployed product and transparently marking this deliverable incomplete.
 
-**Most surprising thing they said:**
-[Write 2–4 sentences describing what surprised you.]
+## Planned interviews & validation guide
 
-**What it changed in TokenTally:**
-[Write 2–4 sentences describing the concrete change you made — e.g., copy tweak, default value, UX flow, or roadmap note.]
+The first three conversations I plan to run next are with developers, indie founders, or engineering leads spending at least $50–$5,000/month on OpenAI, Anthropic, or Gemini APIs:
 
----
+1. **Current spend & stack:** Which provider/model accounts for most of your bill, and roughly how much do you spend per month?
+2. **Unused levers:** Have you tried prompt caching, batch pricing, or routing simpler tasks to smaller models — and if not, what blocked you?
+3. **Input friction:** Do you know your average input/output token counts per request off the top of your head, or would plain-English intake feel more usable?
+4. **Trust & switching bar:** What proof (benchmarks, live side-by-side evals, exact pricing citations) would you need before trusting a calculator's downgrade recommendation?
 
-## Conversation 2 — [Name or Initials]
+## Unvalidated assumptions to test first
 
-- **Role:** [Role]
-- **Company stage:** [Stage]
-- **Approximate monthly LLM spend:** [Spend]
-- **Date conducted:** YYYY-MM-DD
-
-**Direct quotes (3+ required):**
-1. "[Exact quote]"
-2. "[Exact quote]"
-3. "[Exact quote]"
-
-**Most surprising thing they said:**
-[Write 2–4 sentences.]
-
-**What it changed in TokenTally:**
-[Write 2–4 sentences.]
-
----
-
-## Conversation 3 — [Name or Initials]
-
-- **Role:** [Role]
-- **Company stage:** [Stage]
-- **Approximate monthly LLM spend:** [Spend]
-- **Date conducted:** YYYY-MM-DD
-
-**Direct quotes (3+ required):**
-1. "[Exact quote]"
-2. "[Exact quote]"
-3. "[Exact quote]"
-
-**Most surprising thing they said:**
-[Write 2–4 sentences.]
-
-**What it changed in TokenTally:**
-[Write 2–4 sentences.]
+- Plain-English intake with amber-flagged `inferredFields` actually feels faster and more trustworthy than manual token inputs.
+- Engineers are willing to share their email after seeing results (`≥ $1,000/mo` savings) without a login wall.
+- Showing *"already optimized"* when savings are `< $50/mo` increases credibility rather than hurting conversion.
