@@ -37,6 +37,7 @@
 
 ## Day 6 — 2026-12-20
 **Hours worked:** 1
-**Shipped today:** Worked on tests (verified ESLint, TypeScript, and all 53 Vitest tests passing), verified Lighthouse mobile scores on Microsoft Edge (Performance 100, Accessibility 100, Best Practices 100, SEO 100), fixed the header brand link smooth scroll-to-top behavior on `/`, aligned submission docs (`README.md`, `RETRO.md`, `BUILD_LOG.md`), and committed the final build.
+**Shipped today:** Worked on tests (verified ESLint, TypeScript, and all 53 Vitest tests passing), verified Lighthouse mobile scores on Microsoft Edge (Performance 97, Accessibility 100, Best Practices 100, SEO 100), fixed the header brand link smooth scroll-to-top behavior on `/`, aligned submission docs (`README.md`, `RETRO.md`, `BUILD_LOG.md`), and committed the final build.
 **Learned:** Running final checks alongside a strict rubric audit catches small UX and formatting issues before submission.
 **Stuck on:** the three real customer conversations
+**Tomorrow:** Submission complete.
